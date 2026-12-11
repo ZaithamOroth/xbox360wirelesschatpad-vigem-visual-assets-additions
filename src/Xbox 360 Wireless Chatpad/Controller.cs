@@ -210,6 +210,84 @@ namespace Xbox360WirelessChatpad
         // releasing Start does not send an Enter key press in mouse mode
         private bool startUsedInCombo = false;
 
+        // ---- Inactivity power-off: the controller turns off after a period without input ----
+        // Input = a button pressed or held, a trigger pulled, a stick moved noticeably or held away
+        // from the center (e.g. moving the mouse in Mouse Mode), or a chatpad key event.
+        private int autoOffMinutes;
+        private int lastActivityTick = Environment.TickCount;
+        private byte actLT, actRT;
+        private short actLX, actLY, actRX, actRY;
+        private const int ACTIVITY_TRIGGER_DELTA = 20;
+        private const int ACTIVITY_STICK_DELTA = 6000;
+        private const int ACTIVITY_TRIGGER_HELD = 60;     // a trigger kept pulled is not inactivity
+        private const int ACTIVITY_STICK_HELD_MIN = 7000; // a stick kept pushed beyond this (and the deadzone) is not inactivity
+
+        // Minutes without input before the controller turns itself off (0 = disabled)
+        public int autoPowerOffMinutes
+        {
+            get { return autoOffMinutes; }
+            set { autoOffMinutes = value; lastActivityTick = Environment.TickCount; }
+        }
+
+        private void MarkActivity()
+        {
+            lastActivityTick = Environment.TickCount;
+        }
+
+        private void TrackGamepadActivity(byte[] d, byte b6, byte b7)
+        {
+            bool active = b6 != lastBtn6 || b7 != lastBtn7;
+            byte lt = d[8], rt = d[9];
+            short lx = (short)(d[10] | (d[11] << 8));
+            short ly = (short)(d[12] | (d[13] << 8));
+            short rx = (short)(d[14] | (d[15] << 8));
+            short ry = (short)(d[16] | (d[17] << 8));
+
+            if (Math.Abs(lt - actLT) >= ACTIVITY_TRIGGER_DELTA || Math.Abs(rt - actRT) >= ACTIVITY_TRIGGER_DELTA ||
+                Math.Abs(lx - actLX) >= ACTIVITY_STICK_DELTA || Math.Abs(ly - actLY) >= ACTIVITY_STICK_DELTA ||
+                Math.Abs(rx - actRX) >= ACTIVITY_STICK_DELTA || Math.Abs(ry - actRY) >= ACTIVITY_STICK_DELTA)
+                active = true;
+
+            // Input that is being held counts as activity too, not only changes: a button kept
+            // pressed, a trigger kept pulled, or a stick kept away from the center
+            if (b6 != 0 || b7 != 0)
+                active = true;
+            if (lt >= ACTIVITY_TRIGGER_HELD || rt >= ACTIVITY_TRIGGER_HELD)
+                active = true;
+            if (Math.Max(Math.Abs((int)lx), Math.Abs((int)ly)) > Math.Max(deadzoneL, ACTIVITY_STICK_HELD_MIN) ||
+                Math.Max(Math.Abs((int)rx), Math.Abs((int)ry)) > Math.Max(deadzoneR, ACTIVITY_STICK_HELD_MIN))
+                active = true;
+
+            if (active)
+            {
+                actLT = lt; actRT = rt; actLX = lx; actLY = ly; actRX = rx; actRY = ry;
+                MarkActivity();
+            }
+        }
+
+        // Called twice a second: turns the controller off after the configured time of inactivity
+        private void CheckAutoPowerOff()
+        {
+            int minutes = autoOffMinutes;
+            if (minutes <= 0 || !controllerAttached)
+                return;
+
+            int idleMs = unchecked(Environment.TickCount - lastActivityTick);
+            if (idleMs >= minutes * 60000)
+            {
+                lastActivityTick = Environment.TickCount;
+                try
+                {
+                    parentWindow.Invoke(new logCallback(parentWindow.logMessage),
+                        "Controller " + controllerNumber + " turned off after " + minutes + " minutes of inactivity.");
+                    killController();
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
         // Last battery value reported by the controller (-1 = none yet)
         private int lastBatteryRaw = -1;
 
@@ -570,25 +648,14 @@ namespace Xbox360WirelessChatpad
         // The wireless receiver's battery byte is not a plain 0-255 percentage.
         // Captures documented by xboxdrv show battery notifications such as:
         //   00 00 00 13 A2  (battery status)
-        //   00 00 00 13 E2 / E6 / E0 (additional observed status values)
-        // The official Xbox Accessories app reports MEDIUM for this controller while
-        // our log alternates between A2 and A3. Those two values differ only in bit 0,
-        // so bit 0 must not be treated as part of the charge level.
-        // The level field is therefore extracted from bits 2..1. The mapping below
-        // follows the observed receiver values: 01 = Medium, 11 = Full. The remaining
-        // states are provisionally mapped to Empty/Low until verified with a depleted pack.
+        // The values seen in battery-log.csv (A2/A3, 82, 22, 62, 02 and E7/A7/67) differ in the
+        // top bits and in bit 0, which do not carry the charge. The level is in bits 2..1 and is
+        // monotonic: 00 = Empty, 01 = Low (1 bar), 10 = Medium (2 bars), 11 = Full.
+        // A2/A3 (bits 01) therefore mean LOW, which is what the controller really has when the
+        // pack is nearly drained; E7/A7/67 (bits 11) are the full state.
         private static int BatteryLevelFromRaw(byte raw)
         {
-            int encodedLevel = (raw >> 1) & 0x03;
-
-            switch (encodedLevel)
-            {
-                case 0x00: return 0; // Empty (provisional)
-                case 0x01: return 2; // Medium (matches 0xA2 / 0xA3 and Xbox Accessories)
-                case 0x02: return 1; // Low (provisional)
-                case 0x03: return 3; // Full (observed in 0xE6)
-                default:   return 0;
-            }
+            return (raw >> 1) & 0x03;
         }
 
         // Reports a new battery value to the window (only when it changes)
@@ -609,8 +676,52 @@ namespace Xbox360WirelessChatpad
             }
         }
 
+        // DIAGNOSTIC: records the full content of every packet that is not regular gamepad or
+        // chatpad input (connection status, battery, controller info, unknown packets) in
+        // packet-log.csv next to the program. It is used to find which byte really carries the
+        // battery charge. Remove this method and its call in processDataPacket when done.
+        private static readonly object packetLogLock = new object();
+
+        private void LogDiagnosticPacket(EndpointDataEventArgs e)
+        {
+            try
+            {
+                byte[] b = e.Buffer;
+                int n = Math.Min(e.Count, b.Length);
+                if (n < 1)
+                    return;
+
+                // Skip the high-frequency gamepad (01) and chatpad (02) input packets
+                if (n >= 4 && b[0] == 0x00 && b[2] == 0x00 && b[3] == 0xF0 && (b[1] == 0x01 || b[1] == 0x02))
+                    return;
+
+                System.Text.StringBuilder hex = new System.Text.StringBuilder();
+                for (int i = 0; i < n; i++)
+                {
+                    if (i > 0)
+                        hex.Append(' ');
+                    hex.Append(b[i].ToString("X2"));
+                }
+
+                string file = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "packet-log.csv");
+                lock (packetLogLock)
+                {
+                    bool isNew = !System.IO.File.Exists(file);
+                    System.IO.File.AppendAllText(file,
+                        (isNew ? "time,controller,length,packet_hex" + "\r\n" : "") +
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "," + controllerNumber + "," + n + "," + hex + "\r\n");
+                }
+            }
+            catch (Exception)
+            {
+                // The diagnostic must never break the program
+            }
+        }
+
         public void processDataPacket(object sender, EndpointDataEventArgs e)
         {
+            LogDiagnosticPacket(e);
+
             if (e.Buffer[0] == 0x08)
             {
                 // This is a status packet, determine if the controller is connected
@@ -650,6 +761,7 @@ namespace Xbox360WirelessChatpad
                     // Flag that the controller has connected
                     controllerAttached = true;
                     chatpadSeen = false;
+                    MarkActivity();
 
                     // Plug in the virtual Xbox 360 pad
                     ConnectPad();
@@ -882,6 +994,8 @@ namespace Xbox360WirelessChatpad
             // adjust a modifier for later use, flag initialization, or note the LED status.
             if (dataPacket[24] == 0xF0 || dataPacket[24] == 0x00)
                 chatpadSeen = true;   // a chatpad is attached to this controller
+            if (dataPacket[24] == 0x00)
+                MarkActivity();       // a key event counts as input for the inactivity power-off
 
             if (dataPacket[24] == 0x00 && parentWindow.IsGuideMenuOpen)
             {
@@ -1092,6 +1206,8 @@ namespace Xbox360WirelessChatpad
             byte b7 = dataPacket[7];
             byte p6 = lastBtn6;
             byte p7 = lastBtn7;
+
+            TrackGamepadActivity(dataPacket, b6, b7);
 
             bool guide = (b7 & 0x04) != 0;
             bool prevGuide = (p7 & 0x04) != 0;
@@ -1789,6 +1905,9 @@ namespace Xbox360WirelessChatpad
                 // Kills the controller if the kill controller counter hits 6 (3 seconds)
                 if (killControllerTick == 6)
                     sendData(controllerCommands["DisableController"]);
+
+                // Inactivity power-off: turns the controller off after N minutes without input
+                CheckAutoPowerOff();
 
                 System.Threading.Thread.Sleep(500);
             }

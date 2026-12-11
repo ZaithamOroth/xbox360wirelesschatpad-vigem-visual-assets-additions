@@ -164,6 +164,9 @@ namespace Xbox360WirelessChatpad
 
             { "a_tester",       new[] { "Tester de mando", "Controller tester" } },
             { "a_rumble",       new[] { "Prueba de vibración", "Vibration test" } },
+            { "a_autooff",      new[] { "Apagado por inactividad", "Inactivity power-off" } },
+            { "autooff_off",    new[] { "Desactivado", "Off" } },
+            { "autooff_min",    new[] { "min", "min" } },
             { "a_poweroff",     new[] { "Apagar mando", "Turn off controller" } },
 
             { "r_title",        new[] { "Prueba de vibración", "Vibration test" } },
@@ -245,7 +248,7 @@ namespace Xbox360WirelessChatpad
     {
         Tester, RumbleTest, PowerOffController, DisableController, OpenProgram,
         Shutdown, Restart, Sleep, Lock,
-        Language, ControllerSettings
+        Language, AutoPowerOff, ControllerSettings
     }
 
     // Estado crudo del mando (bytes tal como llegan del receptor)
@@ -287,12 +290,210 @@ namespace Xbox360WirelessChatpad
         public float HoldProgress;            // 0..1 mientras se mantiene B para salir
     }
 
+    // ------------------------------------------------------------------
+    //  Iconos minimalistas del menú: trazo fino de una sola línea, dibujados
+    //  con GDI+ sobre una cuadrícula de 24 x 24 (sin imágenes ni archivos).
+    // ------------------------------------------------------------------
+    internal static class GuideIcons
+    {
+        public static void Draw(Graphics g, GuideAction action, float x, float y, float size, Color color)
+        {
+            GraphicsState st = g.Save();
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TranslateTransform(x, y);
+            g.ScaleTransform(size / 24f, size / 24f);
+
+            using (Pen p = new Pen(color, 1.8f))
+            using (SolidBrush b = new SolidBrush(color))
+            {
+                p.StartCap = LineCap.Round;
+                p.EndCap = LineCap.Round;
+                p.LineJoin = LineJoin.Round;
+
+                switch (action)
+                {
+                    case GuideAction.Tester:             // mando
+                        RoundRect(g, p, 2.5f, 7f, 19f, 11f, 5.5f);
+                        g.DrawLine(p, 7f, 10.4f, 7f, 14.6f);
+                        g.DrawLine(p, 4.9f, 12.5f, 9.1f, 12.5f);
+                        g.FillEllipse(b, 14.6f, 10.2f, 2.2f, 2.2f);
+                        g.FillEllipse(b, 17.2f, 12.8f, 2.2f, 2.2f);
+                        break;
+
+                    case GuideAction.RumbleTest:         // vibración
+                        RoundRect(g, p, 8.5f, 4.5f, 7f, 15f, 1.8f);
+                        g.DrawLines(p, new PointF[] { new PointF(5.6f, 8.5f), new PointF(4.1f, 12f), new PointF(5.6f, 15.5f) });
+                        g.DrawLines(p, new PointF[] { new PointF(2.7f, 6.5f), new PointF(1f, 12f), new PointF(2.7f, 17.5f) });
+                        g.DrawLines(p, new PointF[] { new PointF(18.4f, 8.5f), new PointF(19.9f, 12f), new PointF(18.4f, 15.5f) });
+                        g.DrawLines(p, new PointF[] { new PointF(21.3f, 6.5f), new PointF(23f, 12f), new PointF(21.3f, 17.5f) });
+                        break;
+
+                    case GuideAction.PowerOffController: // símbolo de apagado
+                        PowerSymbol(g, p, 12f, 12.6f, 7.6f);
+                        break;
+
+                    case GuideAction.DisableController:  // círculo tachado
+                        g.DrawEllipse(p, 4f, 4f, 16f, 16f);
+                        g.DrawLine(p, 6.4f, 6.4f, 17.6f, 17.6f);
+                        break;
+
+                    case GuideAction.OpenProgram:        // ventana
+                        RoundRect(g, p, 3f, 4.5f, 18f, 15f, 2.5f);
+                        g.DrawLine(p, 3f, 9.5f, 21f, 9.5f);
+                        g.FillEllipse(b, 5.5f, 6.3f, 1.5f, 1.5f);
+                        g.FillEllipse(b, 8.3f, 6.3f, 1.5f, 1.5f);
+                        break;
+
+                    case GuideAction.Shutdown:           // tecla de encendido
+                        RoundRect(g, p, 2.5f, 2.5f, 19f, 19f, 5.5f);
+                        PowerSymbol(g, p, 12f, 12.4f, 4.6f);
+                        break;
+
+                    case GuideAction.Restart:            // flecha circular
+                    {
+                        g.DrawArc(p, 4.5f, 4.5f, 15f, 15f, -45f, 290f);
+                        // punta de flecha al final del arco (sentido horario)
+                        double a = 245.0 * Math.PI / 180.0;
+                        PointF e = new PointF(12f + 7.5f * (float)Math.Cos(a), 12f + 7.5f * (float)Math.Sin(a));
+                        double tx = -Math.Sin(a), ty = Math.Cos(a);
+                        ArrowHead(g, p, e, tx, ty, 4.8f);
+                        break;
+                    }
+
+                    case GuideAction.Sleep:              // luna
+                        Moon(g, p);
+                        break;
+
+                    case GuideAction.Lock:               // candado
+                        RoundRect(g, p, 5f, 10.5f, 14f, 10f, 2.2f);
+                        g.DrawLine(p, 8.5f, 10.5f, 8.5f, 7.6f);
+                        g.DrawArc(p, 8.5f, 3.6f, 7f, 7f, 180f, 180f);
+                        g.DrawLine(p, 15.5f, 7.1f, 15.5f, 10.5f);
+                        g.FillEllipse(b, 11f, 14.2f, 2f, 2f);
+                        break;
+
+                    case GuideAction.Language:           // globo
+                        g.DrawEllipse(p, 3.5f, 3.5f, 17f, 17f);
+                        g.DrawEllipse(p, 8f, 3.5f, 8f, 17f);
+                        g.DrawLine(p, 3.5f, 12f, 20.5f, 12f);
+                        break;
+
+                    case GuideAction.AutoPowerOff:       // cronómetro (tiempo de inactividad)
+                        g.DrawEllipse(p, 4f, 5f, 16f, 16f);
+                        g.DrawLine(p, 12f, 13f, 12f, 8.8f);
+                        g.DrawLine(p, 12f, 13f, 14.8f, 14.8f);
+                        g.DrawLine(p, 9.5f, 2.6f, 14.5f, 2.6f);
+                        g.DrawLine(p, 12f, 2.6f, 12f, 5f);
+                        break;
+
+                    default:                             // ajustes del mando: deslizadores
+                        g.DrawLine(p, 3f, 6f, 5.6f, 6f);
+                        g.DrawLine(p, 10.4f, 6f, 21f, 6f);
+                        g.DrawEllipse(p, 5.8f, 3.8f, 4.4f, 4.4f);
+                        g.DrawLine(p, 3f, 12f, 11.6f, 12f);
+                        g.DrawLine(p, 16.4f, 12f, 21f, 12f);
+                        g.DrawEllipse(p, 11.8f, 9.8f, 4.4f, 4.4f);
+                        g.DrawLine(p, 3f, 18f, 7.6f, 18f);
+                        g.DrawLine(p, 12.4f, 18f, 21f, 18f);
+                        g.DrawEllipse(p, 7.8f, 15.8f, 4.4f, 4.4f);
+                        break;
+                }
+            }
+
+            g.Restore(st);
+        }
+
+        private static void RoundRect(Graphics g, Pen p, float x, float y, float w, float h, float r)
+        {
+            float d = r * 2f;
+            using (GraphicsPath path = new GraphicsPath())
+            {
+                path.AddArc(x, y, d, d, 180f, 90f);
+                path.AddArc(x + w - d, y, d, d, 270f, 90f);
+                path.AddArc(x + w - d, y + h - d, d, d, 0f, 90f);
+                path.AddArc(x, y + h - d, d, d, 90f, 90f);
+                path.CloseFigure();
+                g.DrawPath(p, path);
+            }
+        }
+
+        // Símbolo de apagado: círculo abierto por arriba y una raya vertical
+        private static void PowerSymbol(Graphics g, Pen p, float cx, float cy, float r)
+        {
+            g.DrawArc(p, cx - r, cy - r, r * 2f, r * 2f, -60f, 300f);
+            g.DrawLine(p, cx, cy - r - 1.2f, cx, cy - 0.4f);
+        }
+
+        private static void ArrowHead(Graphics g, Pen p, PointF tip, double dx, double dy, float len)
+        {
+            double spread = 0.62; // ~35 grados a cada lado
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double ang = Math.Atan2(dy, dx) + Math.PI + side * spread;
+                g.DrawLine(p, tip, new PointF(tip.X + len * (float)Math.Cos(ang), tip.Y + len * (float)Math.Sin(ang)));
+            }
+        }
+
+        private static double Norm360(double a)
+        {
+            a %= 360.0;
+            return a < 0 ? a + 360.0 : a;
+        }
+
+        private static double Norm180(double a)
+        {
+            a = Norm360(a);
+            return a > 180.0 ? a - 360.0 : a;
+        }
+
+        // Arco entre a0 y a1 (grados) que pasa por el lado "through"
+        private static void ArcThrough(Graphics g, Pen p, float cx, float cy, float r, double a0, double a1, double through)
+        {
+            double sweep = Norm360(a1 - a0);
+            double mid = a0 + sweep / 2.0;
+            if (Math.Abs(Norm180(mid - through)) > 90.0)
+            {
+                a0 = a1;
+                sweep = 360.0 - sweep;
+            }
+            g.DrawArc(p, cx - r, cy - r, r * 2f, r * 2f, (float)a0, (float)sweep);
+        }
+
+        // Luna creciente: círculo grande menos un círculo desplazado hacia arriba a la derecha
+        private static void Moon(Graphics g, Pen p)
+        {
+            double ox = 11.5, oy = 12.5, R = 8.5;   // círculo exterior
+            double ix = 16.4, iy = 8.4, r = 7.0;    // círculo que recorta
+            double dx = ix - ox, dy = iy - oy;
+            double d = Math.Sqrt(dx * dx + dy * dy);
+            double a = (R * R - r * r + d * d) / (2.0 * d);
+            double h = Math.Sqrt(R * R - a * a);
+            double mx = ox + a * dx / d, my = oy + a * dy / d;
+            double px = mx + h * dy / d, py = my - h * dx / d;
+            double qx = mx - h * dy / d, qy = my + h * dx / d;
+
+            double towardI = Math.Atan2(dy, dx) * 180.0 / Math.PI;
+            double far = towardI + 180.0;
+
+            // arco exterior: el lado lejano al círculo que recorta
+            double aP = Math.Atan2(py - oy, px - ox) * 180.0 / Math.PI;
+            double aQ = Math.Atan2(qy - oy, qx - ox) * 180.0 / Math.PI;
+            ArcThrough(g, p, (float)ox, (float)oy, (float)R, aP, aQ, far);
+
+            // arco interior: el tramo del círculo pequeño que queda dentro del grande
+            double bP = Math.Atan2(py - iy, px - ix) * 180.0 / Math.PI;
+            double bQ = Math.Atan2(qy - iy, qx - ix) * 180.0 / Math.PI;
+            ArcThrough(g, p, (float)ix, (float)iy, (float)r, bP, bQ, far);
+        }
+    }
+
     internal sealed class GuideModel
     {
         public string[] CategoryNames;
         public int Category;
         public string[] ItemTexts;
         public string[] ItemValues;   // texto a la derecha de la fila (puede ser null)
+        public GuideAction[] ItemActions; // acción de cada fila (para elegir su icono)
         public int Selected;
         public bool[] Connected = new bool[4];
         public int[] Battery = new int[] { -1, -1, -1, -1 };
@@ -1150,13 +1351,24 @@ namespace Xbox360WirelessChatpad
                         mid.LineAlignment = StringAlignment.Center;
                         mid.FormatFlags = StringFormatFlags.NoWrap;
                         mid.Trimming = StringTrimming.EllipsisCharacter;
+
+                        // Minimalist icon at the left of the row; the text starts after it
+                        float textLeft = 14 * u;
+                        if (m.ItemActions != null && i < m.ItemActions.Length)
+                        {
+                            float iconSize = rowH * 0.46f;
+                            GuideIcons.Draw(g, m.ItemActions[i], row.X + 14 * u,
+                                row.Y + (row.Height - iconSize) / 2f, iconSize, WithAlpha(txtCol, ra));
+                            textLeft = 14 * u + iconSize + 12 * u;
+                        }
+
                         g.DrawString(m.ItemTexts[i], font, text,
-                            new RectangleF(row.X + 14 * u, row.Y, row.Width - 28 * u, row.Height), mid);
+                            new RectangleF(row.X + textLeft, row.Y, row.Width - textLeft - 14 * u, row.Height), mid);
                         if (m.ItemValues != null && i < m.ItemValues.Length && !string.IsNullOrEmpty(m.ItemValues[i]))
                         {
                             mid.Alignment = StringAlignment.Far;
                             g.DrawString(m.ItemValues[i], font, text,
-                                new RectangleF(row.X + 14 * u, row.Y, row.Width - 28 * u, row.Height), mid);
+                                new RectangleF(row.X + textLeft, row.Y, row.Width - textLeft - 14 * u, row.Height), mid);
                         }
                     }
                 }
@@ -1304,37 +1516,31 @@ namespace Xbox360WirelessChatpad
             }
         }
 
-        // Batería horizontal estilo Windows: pezón a la izquierda y relleno desde la derecha.
-        // level: -1 = desconocido, 0 = vacía, 1 = baja, 2 = media, 3 = llena
+        // Batería horizontal estilo Windows con 4 segmentos, igual que la de las notificaciones:
+        // pezón a la izquierda y segmentos desde la derecha.
+        // level: -1 = desconocido, 0 = vacía, 1 = baja (1 barra), 2 = media (2 barras), 3 = llena (4 barras)
         public static void DrawBattery(Graphics g, float cx, float cy, int level, float u, float alpha)
         {
             float w = 24f * u, h = 12f * u;
             float left = cx - w / 2f + 1.5f * u, top = cy - h / 2f;
-            Color white = WithAlpha(Color.White, alpha);
+            Color outlineColor = WithAlpha(level == 0 ? Color.FromArgb(222, 70, 55) : Color.White, alpha);
+            Color fillColor = WithAlpha(level == 1 ? Color.FromArgb(240, 170, 40) : Color.White, alpha);
 
-            using (Pen outline = new Pen(white, 1.6f * u))
-            using (SolidBrush fill = new SolidBrush(white))
+            using (Pen outline = new Pen(outlineColor, 1.6f * u))
+            using (SolidBrush nub = new SolidBrush(outlineColor))
+            using (SolidBrush fill = new SolidBrush(fillColor))
             using (GraphicsPath body = RoundedRect(left, top, w, h, 2.5f * u))
             {
                 g.DrawPath(outline, body);
-                g.FillRectangle(fill, left - 3f * u, cy - 2.5f * u, 2.2f * u, 5f * u);
+                g.FillRectangle(nub, left - 3f * u, cy - 2.5f * u, 2.2f * u, 5f * u);
 
-                float frac;
-                switch (level)
-                {
-                    case 0: frac = 0.12f; break;
-                    case 1: frac = 0.32f; break;
-                    case 2: frac = 0.60f; break;
-                    case 3: frac = 1.00f; break;
-                    default: frac = 0f; break;
-                }
-                if (frac > 0f)
-                {
-                    float mm = 2.2f * u;
-                    float innerW = w - 2 * mm;
-                    float fw = innerW * frac;
-                    g.FillRectangle(fill, left + mm + (innerW - fw), top + mm, fw, h - 2 * mm);
-                }
+                float mm = 2.2f * u;
+                float gap = 1.2f * u;
+                float segW = (w - 2 * mm - 3 * gap) / 4f;
+                float segH = h - 2 * mm;
+                int lit = level == 3 ? 4 : Math.Max(0, Math.Min(level, 3));
+                for (int i = 0; i < lit; i++)
+                    g.FillRectangle(fill, left + w - mm - segW - i * (segW + gap), top + mm, segW, segH);
             }
         }
 
@@ -1393,7 +1599,7 @@ namespace Xbox360WirelessChatpad
         {
             new GuideAction[] { GuideAction.Tester, GuideAction.RumbleTest, GuideAction.PowerOffController, GuideAction.DisableController, GuideAction.OpenProgram },
             new GuideAction[] { GuideAction.Shutdown, GuideAction.Restart, GuideAction.Sleep, GuideAction.Lock },
-            new GuideAction[] { GuideAction.Language, GuideAction.ControllerSettings }
+            new GuideAction[] { GuideAction.Language, GuideAction.AutoPowerOff, GuideAction.ControllerSettings }
         };
 
         private static string ActionKey(GuideAction a)
@@ -1410,6 +1616,7 @@ namespace Xbox360WirelessChatpad
                 case GuideAction.Sleep: return "a_sleep";
                 case GuideAction.Lock: return "a_lock";
                 case GuideAction.Language: return "a_language";
+                case GuideAction.AutoPowerOff: return "a_autooff";
                 default: return "a_padsettings";
             }
         }
@@ -1459,6 +1666,7 @@ namespace Xbox360WirelessChatpad
         private int confirmSel;      // 0 = Cancelar (por defecto), 1 = Confirmar
 
         public event Action<GuideAction> ItemSelected;
+        public event Action<int> AutoPowerOffChanged;   // minutes (0 = off)
         public event Action MenuClosed;
         public Func<ChatpadSnapshot> ChatpadProvider;
         public Func<int, int, string> LegendProvider;
@@ -1518,10 +1726,12 @@ namespace Xbox360WirelessChatpad
             GuideAction[] items = CurrentItems;
             m.ItemTexts = new string[items.Length];
             m.ItemValues = new string[items.Length];
+            m.ItemActions = items;
             for (int i = 0; i < items.Length; i++)
             {
                 m.ItemTexts[i] = GuideLang.T(ActionKey(items[i]));
                 if (items[i] == GuideAction.Language) m.ItemValues[i] = GuideLang.T("lang_name");
+                if (items[i] == GuideAction.AutoPowerOff) m.ItemValues[i] = AutoOffText();
             }
             m.Selected = selectedPerCategory[category];
             Array.Copy(connected, m.Connected, 4);
@@ -1667,6 +1877,9 @@ namespace Xbox360WirelessChatpad
                     GuideLang.Toggle();
                     Invalidate();
                     break;
+                case GuideAction.AutoPowerOff:
+                    CycleAutoPowerOff();
+                    break;
                 default:
                     if (NeedsConfirm(action))
                     {
@@ -1677,6 +1890,42 @@ namespace Xbox360WirelessChatpad
                     if (handler != null) handler(action);
                     break;
             }
+        }
+
+        // ---------- Apagado automático ----------
+
+        private static readonly int[] AutoOffOptions = { 0, 2, 5, 10, 15 };
+
+        private static int CurrentAutoOff()
+        {
+            try { return Properties.Settings.Default.autoPowerOffMinutes; }
+            catch (Exception) { return 0; }
+        }
+
+        private static string AutoOffText()
+        {
+            int m = CurrentAutoOff();
+            return m <= 0 ? GuideLang.T("autooff_off") : m + " " + GuideLang.T("autooff_min");
+        }
+
+        // Off -> 2 -> 5 -> 10 -> 15 -> Off
+        private void CycleAutoPowerOff()
+        {
+            int current = CurrentAutoOff();
+            int idx = Array.IndexOf(AutoOffOptions, current);
+            int next = AutoOffOptions[(idx + 1) % AutoOffOptions.Length];
+            try
+            {
+                Properties.Settings.Default.autoPowerOffMinutes = next;
+                Properties.Settings.Default.Save();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[AutoOff] " + ex.Message);
+            }
+            Action<int> handler = AutoPowerOffChanged;
+            if (handler != null) handler(next);
+            Invalidate();
         }
 
         // ---------- Prueba de vibración ----------

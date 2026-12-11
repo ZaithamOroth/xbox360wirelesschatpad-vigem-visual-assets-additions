@@ -1039,6 +1039,26 @@ namespace Xbox360WirelessChatpad.Properties
             set { this["showModeNotifications"] = value; }
         }
 
+        // Minutes without input after which the controller turns itself off (0 = disabled)
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int autoPowerOffMinutes
+        {
+            get { return ((int)(this["autoPowerOffMinutes"])); }
+            set { this["autoPowerOffMinutes"] = value; }
+        }
+
+        // True until the settings saved by a previous build of the program have been imported.
+        // The program version changes with every build, and Windows keeps the user settings in a
+        // separate file per version, so without importing them the options would be lost.
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool upgradeRequired
+        {
+            get { return ((bool)(this["upgradeRequired"])); }
+            set { this["upgradeRequired"] = value; }
+        }
+
         // Language of the Guide menu and the notifications: "es" (Spanish) or "en" (English)
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("es")]

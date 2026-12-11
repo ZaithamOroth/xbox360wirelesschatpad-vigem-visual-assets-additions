@@ -19,6 +19,30 @@ namespace Xbox360WirelessChatpad
         private int guideMenuController = 0;
         private volatile bool guideMenuOpenFlag = false;
 
+        // The settings window options (mouse mode, triggers, deadzones, keyboard type) are saved to
+        // disk shortly after the last change, not only when the program closes. A slider fires many
+        // events while it is dragged, so the file is written once, 600 ms after the last one.
+        private readonly System.Windows.Forms.Timer settingsSaveTimer = new System.Windows.Forms.Timer();
+
+        private void QueueSettingsSave()
+        {
+            settingsSaveTimer.Stop();
+            settingsSaveTimer.Start();
+        }
+
+        private void SaveSettingsNow()
+        {
+            settingsSaveTimer.Stop();
+            try
+            {
+                Properties.Settings.Default.Save();
+            }
+            catch (Exception)
+            {
+                // A problem with the settings file must never break the program
+            }
+        }
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool LockWorkStation();
         // The Xbox Wireless Receiver connected to the computer via USB
@@ -62,6 +86,7 @@ namespace Xbox360WirelessChatpad
                 xboxControllers[1] = new Controller(this);
                 xboxControllers[2] = new Controller(this);
                 xboxControllers[3] = new Controller(this);
+                ApplyAutoPowerOff(Properties.Settings.Default.autoPowerOffMinutes);
             }
             catch (ViGEmNotAvailableException)
             {
@@ -74,6 +99,10 @@ namespace Xbox360WirelessChatpad
 
             // Initialize the Form Components
             InitializeComponent();
+
+            // Delayed save of the settings after a change (see QueueSettingsSave)
+            settingsSaveTimer.Interval = 600;
+            settingsSaveTimer.Tick += delegate { SaveSettingsNow(); };
 
             // Add the options to the System Tray menu
             InitializeNotificationMenu();
@@ -183,6 +212,7 @@ namespace Xbox360WirelessChatpad
             guideMenuOpenFlag = true;
             GuideMenuForm created = guideMenu;
             created.ItemSelected += OnGuideMenuAction;
+            created.AutoPowerOffChanged += ApplyAutoPowerOff;
             // The tester reads the chatpad and the key legends of the controller that opened the menu
             int ctrlIndex = sourceController - 1;
             if (ctrlIndex >= 0 && ctrlIndex < xboxControllers.Length)
@@ -230,6 +260,13 @@ namespace Xbox360WirelessChatpad
                 levels[i] = controllerBattery[i + 1];
             }
             guideMenu.UpdateControllers(states, levels);
+        }
+
+        // Applies the auto power-off time (minutes without input, 0 = off) to every controller
+        public void ApplyAutoPowerOff(int minutes)
+        {
+            foreach (Controller c in xboxControllers)
+                if (c != null) c.autoPowerOffMinutes = minutes;
         }
 
         private void OnGuideMenuAction(GuideAction action)
@@ -603,6 +640,9 @@ namespace Xbox360WirelessChatpad
 
         private void Window_Main_FormClosing(object sender, FormClosingEventArgs e)
         {
+            // Save the settings first: nothing that fails below may make them be lost
+            SaveSettingsNow();
+
             try
             {
                 // Close the connection notification if it is still visible
@@ -610,9 +650,6 @@ namespace Xbox360WirelessChatpad
 
                 // Cleanup the Wireless Receiver
                 xboxReceiver.killReceiver();
-
-                // Save the configuraiton file variables
-                Properties.Settings.Default.Save();
             }
             catch
             {
@@ -694,6 +731,9 @@ namespace Xbox360WirelessChatpad
 
                 xboxControllers[3].configureGamepad(Properties.Settings.Default.ctrl4TriggerAsButton);
             }
+
+            // Keep the option on disk
+            QueueSettingsSave();
         }
 
         private void keyboardType_Selected(object sender, EventArgs e)
@@ -733,6 +773,9 @@ namespace Xbox360WirelessChatpad
                     xboxControllers[3].configureChatpad(((RadioButton)sender).Text);
                 }
             }
+
+            // Keep the option on disk
+            QueueSettingsSave();
         }
 
         private void deadzoneL_ValueChanged(object sender, EventArgs e)
@@ -768,6 +811,9 @@ namespace Xbox360WirelessChatpad
                 xboxControllers[3].deadzoneL = (int)Math.Round(ctrl4LeftDeadzone.Value * 327.67);
                 ctrl4LeftDeadzonePercentLabel.Text = ctrl4LeftDeadzone.Value.ToString() + "%";
             }
+
+            // Keep the option on disk
+            QueueSettingsSave();
         }
 
         private void deadzoneR_ValueChanged(object sender, EventArgs e)
@@ -803,6 +849,9 @@ namespace Xbox360WirelessChatpad
                 xboxControllers[3].deadzoneR = (int)Math.Round(ctrl4RightDeadzone.Value * 327.67);
                 ctrl4RightDeadzonePercentLabel.Text = ctrl4RightDeadzone.Value.ToString() + "%";
             }            
+
+            // Keep the option on disk
+            QueueSettingsSave();
         }
 
         public void controllerConnected(int ctrl)
@@ -864,19 +913,22 @@ namespace Xbox360WirelessChatpad
                     break;
                 case 2:
                     ctrl2MouseModeBox.Checked = modeStatus;
-                    Properties.Settings.Default.ctrl1MouseMode = modeStatus;
+                    Properties.Settings.Default.ctrl2MouseMode = modeStatus;
                     break;
                 case 3:
                     ctrl3MouseModeBox.Checked = modeStatus;
-                    Properties.Settings.Default.ctrl1MouseMode = modeStatus;
+                    Properties.Settings.Default.ctrl3MouseMode = modeStatus;
                     break;
                 case 4:
                     ctrl4MouseModeBox.Checked = modeStatus;
-                    Properties.Settings.Default.ctrl1MouseMode = modeStatus;
+                    Properties.Settings.Default.ctrl4MouseMode = modeStatus;
                     break;
                 default:
                     break;
             }            
+
+            // Keep the option on disk
+            QueueSettingsSave();
         }
 
         public void logMessage(string message)
