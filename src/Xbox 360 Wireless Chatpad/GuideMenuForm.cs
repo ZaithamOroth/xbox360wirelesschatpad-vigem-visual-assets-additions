@@ -201,7 +201,11 @@ namespace Xbox360WirelessChatpad
 
             { "t_title",        new[] { "Tester de mando", "Controller tester" } },
             { "t_chatpad_on",   new[] { "Chatpad conectado", "Chatpad connected" } },
-            { "t_chatpad_off",  new[] { "Chatpad no detectado", "Chatpad not detected" } }
+            { "t_chatpad_off",  new[] { "Chatpad no detectado", "Chatpad not detected" } },
+            { "t_ctrl_off",     new[] { "Mando desconectado", "Controller disconnected" } },
+            { "chatpad_connected",    new[] { "Conectado", "Connected" } },
+            { "chatpad_disconnected", new[] { "Desconectado", "Disconnected" } },
+            { "low_battery",    new[] { "Batería baja", "Low battery" } }
         };
 
         public static string Code
@@ -286,8 +290,22 @@ namespace Xbox360WirelessChatpad
     {
         public PadSnapshot Pad = new PadSnapshot();
         public ChatpadSnapshot Chatpad = new ChatpadSnapshot();
+        public bool ControllerConnected = true;   // el mando que abrió el menú sigue conectado
         public Func<int, int, string> Legend; // (código de tecla, capa 0=normal 1=verde 2=naranja) -> texto
         public float HoldProgress;            // 0..1 mientras se mantiene B para salir
+    }
+
+    // ------------------------------------------------------------------
+    //  Parpadeo del aviso de batería baja: medio segundo encendido, medio apagado.
+    //  Lo usan el icono del menú Guía y el de las notificaciones, así que parpadean
+    //  al mismo ritmo.
+    // ------------------------------------------------------------------
+    internal static class BatteryBlink
+    {
+        public static bool IsOn
+        {
+            get { return (unchecked((uint)Environment.TickCount) / 500u) % 2u == 0u; }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -496,6 +514,7 @@ namespace Xbox360WirelessChatpad
         public GuideAction[] ItemActions; // acción de cada fila (para elegir su icono)
         public int Selected;
         public bool[] Connected = new bool[4];
+        public bool[] Chatpad = new bool[4];   // el mando tiene un chatpad (icono sobre la batería)
         public int[] Battery = new int[] { -1, -1, -1, -1 };
         public string TimeText = "";
         public float CatSlide;        // desplazamiento horizontal al cambiar de categoría (-1..1)
@@ -1234,7 +1253,7 @@ namespace Xbox360WirelessChatpad
         }
 
         public static void Draw(Graphics g, Size client, GuideModel m, GuideAnim a, string title,
-            string hintSelect, string hintBack, string hintCategory, string hintHoldB, string chatpadOn, string chatpadOff)
+            string hintSelect, string hintBack, string hintCategory, string hintHoldB, string chatpadOn, string chatpadOff, string controllerOff)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
@@ -1296,7 +1315,7 @@ namespace Xbox360WirelessChatpad
                 {
                     SizeF sz = g.MeasureString(m.TimeText, clockFont);
                     g.DrawString(m.TimeText, clockFont, white, right - sz.Width, y0 - sz.Height - 4 * u);
-                    DrawControllerCluster(g, right - sz.Width - 16 * u, y0 - 38 * u, u, ha, m.Connected, m.Battery);
+                    DrawControllerCluster(g, right - sz.Width - 16 * u, y0 - 38 * u, u, ha, m.Connected, m.Battery, m.Chatpad);
                 }
             }
 
@@ -1400,10 +1419,13 @@ namespace Xbox360WirelessChatpad
                 using (SolidBrush white = new SolidBrush(WithAlpha(Color.White, testA)))
                     g.DrawString(m.TesterTitle, titleFont, white, x0 + 18 * u, y0 + 12 * u);
 
-                bool present = m.Tester.Chatpad != null && m.Tester.Chatpad.Present;
-                string status = present ? chatpadOn : chatpadOff;
+                bool ctrlOn = m.Tester.ControllerConnected;
+                bool present = ctrlOn && m.Tester.Chatpad != null && m.Tester.Chatpad.Present;
+                string status = !ctrlOn ? controllerOff : (present ? chatpadOn : chatpadOff);
+                Color statusColor = !ctrlOn ? Color.FromArgb(236, 112, 102)
+                    : (present ? Color.FromArgb(120, 232, 120) : Color.FromArgb(190, 196, 204));
                 using (Font f = new Font("Segoe UI", 13 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-                using (SolidBrush b = new SolidBrush(WithAlpha(present ? Color.FromArgb(120, 232, 120) : Color.FromArgb(190, 196, 204), testA)))
+                using (SolidBrush b = new SolidBrush(WithAlpha(statusColor, testA)))
                 {
                     SizeF sz = g.MeasureString(status, f);
                     g.DrawString(status, f, b, x0 + panelW - sz.Width - 18 * u, y0 + 14 * u);
@@ -1492,7 +1514,7 @@ namespace Xbox360WirelessChatpad
         //   - Mando conectado  -> icono de batería con su nivel
         //   - Ranura libre     -> logo de Xbox (atenuado)
         private static void DrawControllerCluster(Graphics g, float right, float top, float u, float alpha,
-            bool[] connected, int[] battery)
+            bool[] connected, int[] battery, bool[] chatpad)
         {
             float slotW = 30 * u;
             float iconH = 15 * u;
@@ -1507,7 +1529,12 @@ namespace Xbox360WirelessChatpad
                     float slotLeft = right - (4 - i) * slotW;
                     float cx = slotLeft + slotW / 2f;
                     if (connected[i])
+                    {
                         DrawBattery(g, cx, cy, battery[i], u, alpha);
+                        // Small chatpad above the battery when the controller has one
+                        if (chatpad != null && chatpad.Length > i && chatpad[i])
+                            DrawChatpadIcon(g, cx, cy, u, alpha);
+                    }
                     else
                         DrawXboxLogo(g, cx, cy, 16f * u, (int)(170 * alpha));
                     g.DrawString("P" + (i + 1), label, labelBrush,
@@ -1524,7 +1551,8 @@ namespace Xbox360WirelessChatpad
             float w = 24f * u, h = 12f * u;
             float left = cx - w / 2f + 1.5f * u, top = cy - h / 2f;
             Color outlineColor = WithAlpha(level == 0 ? Color.FromArgb(222, 70, 55) : Color.White, alpha);
-            Color fillColor = WithAlpha(level == 1 ? Color.FromArgb(240, 170, 40) : Color.White, alpha);
+            // Low battery: the last bar is red and blinks
+            Color fillColor = WithAlpha(level == 1 ? Color.FromArgb(222, 70, 55) : Color.White, alpha);
 
             using (Pen outline = new Pen(outlineColor, 1.6f * u))
             using (SolidBrush nub = new SolidBrush(outlineColor))
@@ -1539,10 +1567,104 @@ namespace Xbox360WirelessChatpad
                 float segW = (w - 2 * mm - 3 * gap) / 4f;
                 float segH = h - 2 * mm;
                 int lit = level == 3 ? 4 : Math.Max(0, Math.Min(level, 3));
+                if (level == 1 && !BatteryBlink.IsOn)
+                    lit = 0; // blink: the red bar is hidden half of the time
                 for (int i = 0; i < lit; i++)
                     g.FillRectangle(fill, left + w - mm - segW - i * (segW + gap), top + mm, segW, segH);
             }
         }
+
+        // Chatpad del mando, minimalista y pensado para el tamaño pequeño: contorno de la silueta del
+        // chatpad de Xbox 360 (trazo fino como el de la batería) con tres filas de teclas dentro.
+        // Mismo ancho que el cuerpo de la batería y separado 4u por encima de ella.
+        // cx, cy = centro de la batería (el mismo que usa DrawBattery).
+        public static void DrawChatpadIcon(Graphics g, float cx, float cy, float u, float alpha)
+        {
+            float w = 24f * u;                       // mismo ancho que la batería
+            float h = w * ChatpadAspect;
+            float left = cx - w / 2f + 1.5f * u;     // alineado con el cuerpo de la batería
+            float top = cy - 6f * u - 4f * u - h;    // 4u por encima de ella
+
+            DrawChatpadShape(g, left, top, w, WithAlpha(Color.White, alpha), 1.25f * u);
+        }
+
+        // Dibuja la silueta con su esquina superior izquierda en (x, y) y el ancho indicado
+        // (el alto es width * ChatpadIconAspect). strokePx = grosor del trazo en píxeles.
+        public static void DrawChatpadShape(Graphics g, float x, float y, float width, Color color, float strokePx)
+        {
+            if (chatpadOutlinePath == null)
+                BuildChatpadPaths();
+
+            GraphicsState st = g.Save();
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TranslateTransform(x, y);
+            g.ScaleTransform(width, width);
+            using (Pen pen = new Pen(color, strokePx / width))
+            using (SolidBrush brush = new SolidBrush(color))
+            {
+                pen.LineJoin = LineJoin.Round;
+                g.DrawPath(pen, chatpadOutlinePath);
+                g.FillPath(brush, chatpadKeysPath);
+            }
+            g.Restore(st);
+        }
+
+        public const float ChatpadIconAspect = ChatpadAspect;
+
+        private static GraphicsPath chatpadOutlinePath;
+        private static GraphicsPath chatpadKeysPath;
+
+        // Coordenadas normalizadas al ancho del icono (x de 0 a 1, y de 0 a ChatpadAspect)
+        private static void BuildChatpadPaths()
+        {
+            // La silueta trazada se estira un poco en vertical para que se lea mejor en pequeño
+            float stretch = ChatpadAspect / ChatpadTracedAspect;
+
+            GraphicsPath outline = new GraphicsPath();
+            PointF[] pts = new PointF[ChatpadOutline.Length / 2];
+            for (int i = 0; i < pts.Length; i++)
+                pts[i] = new PointF(ChatpadOutline[2 * i], ChatpadOutline[2 * i + 1] * stretch);
+            outline.AddPolygon(pts);
+
+            // Tres filas de teclas: 5, 5 y 4 + barra espaciadora
+            GraphicsPath keys = new GraphicsPath(FillMode.Winding);
+            float[] rowY = { 0.085f, 0.16f, 0.235f };
+            float keyH = 0.045f * stretch, keyW = 0.09f, gap = 0.04f;
+            for (int r = 0; r < rowY.Length; r++)
+            {
+                float[] widths = r == rowY.Length - 1
+                    ? new float[] { keyW, keyW, 0.2f, keyW, keyW }
+                    : new float[] { keyW, keyW, keyW, keyW, keyW };
+                float total = gap * (widths.Length - 1);
+                foreach (float kw in widths) total += kw;
+                float x = 0.5f - total / 2f;
+                foreach (float kw in widths)
+                {
+                    keys.AddRectangle(new RectangleF(x, rowY[r] * stretch - keyH / 2f, kw, keyH));
+                    x += kw + gap;
+                }
+            }
+
+            chatpadOutlinePath = outline;
+            chatpadKeysPath = keys;
+        }
+
+        private const float ChatpadTracedAspect = 0.3589f; // alto / ancho de la silueta trazada
+        private const float ChatpadAspect = 0.42f;         // alto / ancho del icono dibujado
+        private static readonly float[] ChatpadOutline =
+        {
+            0.0000f, 0.3042f, 0.0000f, 0.3096f, 0.0033f, 0.3173f, 0.0153f, 0.3260f,
+            0.0591f, 0.3446f, 0.1061f, 0.3578f, 0.1214f, 0.3567f, 0.1510f, 0.3435f,
+            0.1827f, 0.3326f, 0.2440f, 0.3184f, 0.3249f, 0.3074f, 0.4387f, 0.3009f,
+            0.5919f, 0.3020f, 0.6597f, 0.3063f, 0.7210f, 0.3129f, 0.7965f, 0.3271f,
+            0.8326f, 0.3381f, 0.8775f, 0.3567f, 0.8928f, 0.3578f, 0.9234f, 0.3501f,
+            0.9705f, 0.3326f, 0.9934f, 0.3195f, 0.9989f, 0.3096f, 0.9967f, 0.2976f,
+            0.9891f, 0.2823f, 0.9617f, 0.2363f, 0.9147f, 0.1050f, 0.8895f, 0.0580f,
+            0.8753f, 0.0383f, 0.8534f, 0.0175f, 0.8304f, 0.0055f, 0.8042f, 0.0000f,
+            0.1947f, 0.0000f, 0.1685f, 0.0055f, 0.1521f, 0.0131f, 0.1335f, 0.0274f,
+            0.1160f, 0.0481f, 0.0996f, 0.0744f, 0.0744f, 0.1291f, 0.0536f, 0.1937f,
+            0.0372f, 0.2363f, 0.0055f, 0.2899f,
+        };
 
         // Logo de Xbox: círculo blanco con la "X" recortada (en el color negro del fondo)
         public static void DrawXboxLogo(Graphics g, float cx, float cy, float diameter, int alpha)
@@ -1622,6 +1744,8 @@ namespace Xbox360WirelessChatpad
         }
 
         private readonly bool[] connected = new bool[4];
+        private readonly bool[] chatpadPresent = new bool[4];
+        public Func<bool[]> ChatpadPresenceProvider;   // chatpad detectado en cada uno de los 4 mandos
         private readonly int[] battery = new int[4];
         private int category;
         private readonly int[] selectedPerCategory = new int[3];
@@ -1671,8 +1795,11 @@ namespace Xbox360WirelessChatpad
         public Func<ChatpadSnapshot> ChatpadProvider;
         public Func<int, int, string> LegendProvider;
 
+        private readonly int sourceController;   // mando (1 a 4) que abrió el menú
+
         public GuideMenuForm(int source, bool[] states, int[] levels)
         {
+            sourceController = source;
             UpdateControllers(states, levels);
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -1686,13 +1813,29 @@ namespace Xbox360WirelessChatpad
 
             animTimer.Interval = 15;
             animTimer.Tick += OnAnimTick;
-            clockTimer.Interval = 1000;
-            clockTimer.Tick += delegate { Invalidate(); };
+            clockTimer.Interval = 250; // redraws the clock and the blinking low battery bar
+            clockTimer.Tick += delegate { RefreshChatpadPresence(); Invalidate(); };
             rumbleTimer.Interval = 40;
             rumbleTimer.Tick += OnRumbleTick;
         }
 
         public bool IsClosing { get { return closing; } }
+
+        // Reads which controllers have a chatpad (only connected controllers show the icon)
+        private void RefreshChatpadPresence()
+        {
+            if (ChatpadPresenceProvider == null)
+                return;
+            try
+            {
+                bool[] present = ChatpadPresenceProvider();
+                for (int i = 0; i < 4; i++)
+                    chatpadPresent[i] = present != null && present.Length > i && present[i] && connected[i];
+            }
+            catch (Exception)
+            {
+            }
+        }
 
         public void UpdateControllers(bool[] states, int[] levels)
         {
@@ -1701,6 +1844,18 @@ namespace Xbox360WirelessChatpad
                 connected[i] = states != null && states.Length > i && states[i];
                 battery[i] = levels != null && levels.Length > i ? levels[i] : -1;
             }
+
+            // If the controller that opened the menu is gone, the tester must show it right away:
+            // no pressed buttons or keys left on screen
+            int src = sourceController - 1;
+            if (src >= 0 && src < 4 && !connected[src])
+            {
+                lastPad = new PadSnapshot();
+                prevPad = null;
+                chatpadCache = new ChatpadSnapshot();
+            }
+
+            RefreshChatpadPresence();
             Invalidate();
         }
 
@@ -1708,6 +1863,7 @@ namespace Xbox360WirelessChatpad
         {
             base.OnShown(e);
             GuideSounds.Play(GuideSounds.Open);
+            RefreshChatpadPresence();
             animClock.Start();
             animTimer.Start();
             clockTimer.Start();
@@ -1735,6 +1891,7 @@ namespace Xbox360WirelessChatpad
             }
             m.Selected = selectedPerCategory[category];
             Array.Copy(connected, m.Connected, 4);
+            Array.Copy(chatpadPresent, m.Chatpad, 4);
             Array.Copy(battery, m.Battery, 4);
             m.TimeText = DateTime.Now.ToShortTimeString();
             m.CatSlide = catSlide;
@@ -1743,6 +1900,8 @@ namespace Xbox360WirelessChatpad
             m.TesterTitle = GuideLang.T("t_title");
             m.Tester.Pad = lastPad;
             m.Tester.Chatpad = chatpadCache;
+            int srcIndex = sourceController - 1;
+            m.Tester.ControllerConnected = srcIndex < 0 || srcIndex > 3 || connected[srcIndex];
             m.Tester.Legend = LegendProvider;
             m.Tester.HoldProgress = HoldProgress();
             return m;
@@ -2351,7 +2510,7 @@ namespace Xbox360WirelessChatpad
             base.OnPaint(e);
             GuideRenderer.Draw(e.Graphics, ClientSize, BuildModel(), anim, "Xbox Guide",
                 GuideLang.T("h_select"), GuideLang.T("h_back"), GuideLang.T("h_category"),
-                GuideLang.T("h_holdb"), GuideLang.T("t_chatpad_on"), GuideLang.T("t_chatpad_off"));
+                GuideLang.T("h_holdb"), GuideLang.T("t_chatpad_on"), GuideLang.T("t_chatpad_off"), GuideLang.T("t_ctrl_off"));
             if (rumbleActive && !closing)
                 DrawRumble(e.Graphics);
             if (confirmActive && !closing)

@@ -307,6 +307,11 @@ namespace Xbox360WirelessChatpad
         // While the menu is open nothing the chatpad does is sent to Windows.
         private readonly object testerLock = new object();
         private volatile bool chatpadSeen;
+        // Time (Environment.TickCount) of the last frame sent by the chatpad. An attached chatpad
+        // sends a counter frame every second (F0 04 ...) even when no key is pressed; the longest
+        // pause seen while it was attached is 3.8 s. When it is unplugged the frames stop.
+        private int lastChatpadFrameTick;
+        private const int CHATPAD_TIMEOUT_MS = 6000;
         private bool chatpadSuppressed;
         private bool tGreen, tOrange, tShift, tCaps, tMessenger;
         private byte tKey1, tKey2;
@@ -645,31 +650,113 @@ namespace Xbox360WirelessChatpad
             SendRumble(largeMotor, smallMotor);
         }
 
-        // The wireless receiver's battery byte is not a plain 0-255 percentage.
-        // Captures documented by xboxdrv show battery notifications such as:
-        //   00 00 00 13 A2  (battery status)
-        // The values seen in battery-log.csv (A2/A3, 82, 22, 62, 02 and E7/A7/67) differ in the
-        // top bits and in bit 0, which do not carry the charge. The level is in bits 2..1 and is
-        // monotonic: 00 = Empty, 01 = Low (1 bar), 10 = Medium (2 bars), 11 = Full.
-        // A2/A3 (bits 01) therefore mean LOW, which is what the controller really has when the
-        // pack is nearly drained; E7/A7/67 (bits 11) are the full state.
+        // The wireless receiver's battery byte is not a plain 0-255 percentage
+        // (xboxdrv captures show notifications such as 00 00 00 13 A2). The readings collected in
+        // battery-log.csv (9 to 12 Dec 2026, Duracell AA batteries, one controller) show that:
+        //  - bits 7..6 follow the charge on the 4-step XInput scale (00 Empty, 01 Low, 10 Medium,
+        //    11 Full). Freshly charged batteries read C2/E2/E3 (11), half used batteries read
+        //    A2/A3/82 (10) and nearly drained batteries read A2 most of the time but dip to
+        //    62/22/02 (01/00) while the controller works.
+        //  - bits 2..1 are always 01 and bit 0 flips between 2 and 3 whatever the charge. The
+        //    previous mapping, based on bits 2..1, showed Low for new batteries.
+        //  - the full packet log (packet-log.csv) shows that in the 00 00 00 13 packets this byte is
+        //    the only one that is not zero, and that the same value also travels in the 13/1B header
+        //    variants of the other packet kinds (00 01 00 13 A2 ..., 00 02 00 1B 62 ...).
+        //  - when the batteries are worn out and the controller blinks its low battery warning,
+        //    the byte keeps dropping to values with bit 7 clear (22/62/02/42), about half of the
+        //    readings and in clusters up to ~12 minutes apart. Charged batteries never did it (0 of
+        //    17 readings in 20 minutes; they read C2/E2/E3). So a reading with bit 7 clear means
+        //    Low for the next 30 minutes (also across reconnections), until a Full reading
+        //    (bits 7..6 = 11) shows the batteries were replaced.
+        //  - without those drops the level is the median of the last readings since the controller
+        //    connected (the highest one until there are enough). Readings less than 1.5 s apart
+        //    count as one, keeping the highest, so bursts while the motors run do not weigh more.
         private static int BatteryLevelFromRaw(byte raw)
         {
-            return (raw >> 1) & 0x03;
+            return (raw >> 6) & 0x03;
         }
 
-        // Reports a new battery value to the window (only when it changes)
+        private const int BATTERY_WINDOW = 8;        // readings kept for the median
+        private const int BATTERY_MIN_READINGS = 4;  // with fewer readings the highest one is used
+        private const int BATTERY_SAMPLE_MS = 1500;  // readings closer than this count as one
+        private const int BATTERY_DIP_MEMORY_MS = 30 * 60 * 1000; // a drop keeps the level at Low this long
+        private int lastBatteryReadingTick;
+        private bool batteryDipSeen = false;         // a reading with bit 7 clear was seen
+        private int lastBatteryDipTick;
+        private readonly System.Collections.Generic.List<int> batteryWindow = new System.Collections.Generic.List<int>();
+        private readonly object batteryLock = new object();
+        private int lastBatteryLevel = -1;
+
+        // Adds a reading and returns the level to show: the median of the recent readings
+        private int SmoothBatteryLevel(byte raw)
+        {
+            lock (batteryLock)
+            {
+                int level = BatteryLevelFromRaw(raw);
+                int now = Environment.TickCount;
+
+                // Drops (bit 7 clear) are the low battery warning; a Full reading means new batteries
+                if (level == 3)
+                    batteryDipSeen = false;
+                else if ((raw & 0x80) == 0)
+                {
+                    batteryDipSeen = true;
+                    lastBatteryDipTick = now;
+                }
+
+                if (batteryWindow.Count > 0 && unchecked(now - lastBatteryReadingTick) < BATTERY_SAMPLE_MS)
+                {
+                    // Part of a burst: load only lowers the reading, so keep the highest one
+                    int last = batteryWindow.Count - 1;
+                    if (level > batteryWindow[last])
+                        batteryWindow[last] = level;
+                }
+                else
+                {
+                    batteryWindow.Add(level);
+                    if (batteryWindow.Count > BATTERY_WINDOW)
+                        batteryWindow.RemoveAt(0);
+                }
+                lastBatteryReadingTick = now;
+
+                if (batteryDipSeen && unchecked(now - lastBatteryDipTick) < BATTERY_DIP_MEMORY_MS)
+                    return 1; // Low
+
+                int[] sorted = batteryWindow.ToArray();
+                Array.Sort(sorted);
+                if (sorted.Length < BATTERY_MIN_READINGS)
+                    return sorted[sorted.Length - 1];
+                return sorted[(sorted.Length - 1) / 2];
+            }
+        }
+
+        // Forgets the readings of the controller (on connect and on disconnect). The memory of
+        // the drops is kept on purpose: swapping worn batteries back in must still show Low.
+        private void ResetBatteryReadings()
+        {
+            lock (batteryLock)
+            {
+                batteryWindow.Clear();
+            }
+            lastBatteryRaw = -1;
+            lastBatteryLevel = -1;
+        }
+
+        // Reports the battery to the window when the raw value or the level shown changes
         private void ReportBattery(byte raw)
         {
-            if (raw == lastBatteryRaw)
+            int level = SmoothBatteryLevel(raw);
+
+            if (raw == lastBatteryRaw && level == lastBatteryLevel)
                 return;
 
             lastBatteryRaw = raw;
+            lastBatteryLevel = level;
 
             try
             {
                 parentWindow.BeginInvoke(new batteryCallback(parentWindow.batteryUpdate),
-                    controllerNumber, BatteryLevelFromRaw(raw), raw);
+                    controllerNumber, level, raw);
             }
             catch (Exception)
             {
@@ -681,6 +768,7 @@ namespace Xbox360WirelessChatpad
         // packet-log.csv next to the program. It is used to find which byte really carries the
         // battery charge. Remove this method and its call in processDataPacket when done.
         private static readonly object packetLogLock = new object();
+        private string lastChatpadLogKey = "";
 
         private void LogDiagnosticPacket(EndpointDataEventArgs e)
         {
@@ -691,9 +779,22 @@ namespace Xbox360WirelessChatpad
                 if (n < 1)
                     return;
 
-                // Skip the high-frequency gamepad (01) and chatpad (02) input packets
-                if (n >= 4 && b[0] == 0x00 && b[2] == 0x00 && b[3] == 0xF0 && (b[1] == 0x01 || b[1] == 0x02))
+                // Skip the high-frequency gamepad input packets (01)
+                if (n >= 4 && b[0] == 0x00 && b[2] == 0x00 && b[3] == 0xF0 && b[1] == 0x01)
                     return;
+
+                // Chatpad frames (02, and 03 = gamepad + chatpad): log them only when the chatpad part
+                // (bytes 24 to 28) changes, to see how the chatpad attaching or detaching is reported
+                if (n >= 29 && b[0] == 0x00 && b[2] == 0x00 && b[3] == 0xF0 && (b[1] == 0x02 || b[1] == 0x03))
+                {
+                    string key = b[1] + "-" + b[24] + "-" + b[25] + "-" + b[26] + "-" + b[27] + "-" + b[28];
+                    lock (packetLogLock)
+                    {
+                        if (key == lastChatpadLogKey)
+                            return;
+                        lastChatpadLogKey = key;
+                    }
+                }
 
                 System.Text.StringBuilder hex = new System.Text.StringBuilder();
                 for (int i = 0; i < n; i++)
@@ -722,6 +823,13 @@ namespace Xbox360WirelessChatpad
         {
             LogDiagnosticPacket(e);
 
+            // The battery value also comes in the 13/1B header variants of the other packet kinds
+            // (e.g. 00 01 00 13 A2 ..., 00 02 00 1B 62 ...). 00 00 00 13 is handled below.
+            if (e.Count >= 5 && e.Buffer[0] == 0x00 && e.Buffer[2] == 0x00 &&
+                (e.Buffer[3] == 0x13 || e.Buffer[3] == 0x1B) &&
+                e.Buffer[1] != 0x0F && !(e.Buffer[1] == 0x00 && e.Buffer[3] == 0x13))
+                ReportBattery(e.Buffer[4]);
+
             if (e.Buffer[0] == 0x08)
             {
                 // This is a status packet, determine if the controller is connected
@@ -747,8 +855,13 @@ namespace Xbox360WirelessChatpad
                         // Remove the virtual Xbox 360 pad
                         DisconnectPad();
 
-                        // Forget the battery value of the disconnected controller
-                        lastBatteryRaw = -1;
+                        // The chatpad goes away with the controller: the Guide menu and the tester
+                        // must show it at once (no notification: the controller one is enough)
+                        SetChatpadPresent(false, false);
+                        ClearTesterState();
+
+                        // Forget the battery readings of the disconnected controller
+                        ResetBatteryReadings();
 
                         // Refresh the form due to a disconnection
                         parentWindow.Invoke(new controllerDisconnectCallback(parentWindow.controllerDisconnected), controllerNumber);
@@ -762,6 +875,7 @@ namespace Xbox360WirelessChatpad
                     controllerAttached = true;
                     chatpadSeen = false;
                     MarkActivity();
+                    ResetBatteryReadings();
 
                     // Plug in the virtual Xbox 360 pad
                     ConnectPad();
@@ -905,6 +1019,42 @@ namespace Xbox360WirelessChatpad
             }
         }
 
+        // True once a chatpad has been detected on this controller since it connected
+        public bool HasChatpad
+        {
+            get { return chatpadSeen; }
+        }
+
+        // Changes the chatpad state and tells the window (log, Guide menu and notification).
+        // notify = false when the change is only a consequence of the controller disconnecting.
+        private void SetChatpadPresent(bool present, bool notify)
+        {
+            if (chatpadSeen == present)
+                return;
+
+            chatpadSeen = present;
+
+            try
+            {
+                parentWindow.BeginInvoke(new chatpadCallback(parentWindow.chatpadStateChanged),
+                    controllerNumber, present, notify);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        // Forgets the keys and modifiers shown by the tester (the controller is gone)
+        private void ClearTesterState()
+        {
+            lock (testerLock)
+            {
+                tGreen = tOrange = tShift = tCaps = tMessenger = false;
+                tKey1 = 0;
+                tKey2 = 0;
+            }
+        }
+
         // State of the chatpad for the controller tester
         public ChatpadSnapshot GetChatpadSnapshot()
         {
@@ -993,7 +1143,10 @@ namespace Xbox360WirelessChatpad
             // It will parse the data, and depending on the value, send a keyboard command,
             // adjust a modifier for later use, flag initialization, or note the LED status.
             if (dataPacket[24] == 0xF0 || dataPacket[24] == 0x00)
-                chatpadSeen = true;   // a chatpad is attached to this controller
+            {
+                lastChatpadFrameTick = Environment.TickCount;
+                SetChatpadPresent(true, true);   // a chatpad is attached to this controller
+            }
             if (dataPacket[24] == 0x00)
                 MarkActivity();       // a key event counts as input for the inactivity power-off
 
@@ -1966,6 +2119,10 @@ namespace Xbox360WirelessChatpad
                         // Set Initialization flag to False, no need to do it again
                         chatpadInitNeeded = false;
                     }
+
+                    // The chatpad stopped sending its frames: it was unplugged
+                    if (chatpadSeen && unchecked(Environment.TickCount - lastChatpadFrameTick) > CHATPAD_TIMEOUT_MS)
+                        SetChatpadPresent(false, true);
 
                     System.Threading.Thread.Sleep(1000);
                 }

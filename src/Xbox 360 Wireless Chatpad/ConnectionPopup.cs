@@ -86,6 +86,8 @@ namespace Xbox360WirelessChatpad
         private static readonly Color RingLit = Color.FromArgb(140, 184, 50);
         private static readonly Color RingUnlit = Color.FromArgb(24, 26, 24);
         private static readonly Color PcModeTextColor = Color.FromArgb(45, 200, 255);   // luminescent blue for the "PC mode" text
+        private static readonly Color ChatpadOnTextColor = Color.FromArgb(45, 200, 255);   // same blue: "Chatpad connected" text
+        private static readonly Color ChatpadOffTextColor = Color.FromArgb(130, 138, 145);  // lead gray: "Chatpad disconnected" text
 
         // ------------------------------------------------------------------
         // State
@@ -100,6 +102,7 @@ namespace Xbox360WirelessChatpad
         private readonly string statusLabel;
         private bool isPcModeNotification;
         private readonly bool showsBattery;     // connection and mode notifications show the battery
+        private readonly int chatpadIcon;       // 0 = none, 1 = chatpad connected, 2 = chatpad disconnected
         private int batteryLevel;               // -1 = unknown, 0 = empty, 1 = low, 2 = medium, 3 = full
         private readonly Font textFont;
         private readonly Font statusFont;
@@ -154,6 +157,47 @@ namespace Xbox360WirelessChatpad
                 PlayModeSound(pcMode);
         }
 
+        /// <summary>True while a notification is on screen.</summary>
+        public static bool IsShowing
+        {
+            get { return current != null && !current.IsDisposed; }
+        }
+
+        /// <summary>
+        /// Shows that the chatpad of a controller (1 to 4) was connected or disconnected. It looks like
+        /// the connection notification, with a chatpad icon at the right end of the capsule.
+        /// Must be called from the UI thread.
+        /// </summary>
+        public static void ShowChatpadNotification(int controller, bool chatpadConnected, bool playSound, int battery = -1)
+        {
+            if (current != null && !current.IsDisposed)
+                current.Close();
+
+            current = new ConnectionPopup(controller, true,
+                GuideLang.T(chatpadConnected ? "chatpad_connected" : "chatpad_disconnected"), battery,
+                chatpadConnected ? 1 : 2);
+            current.Show();
+
+            if (playSound)
+                PlaySound(chatpadConnected);
+        }
+
+        /// <summary>
+        /// Shows the low battery warning of a controller (1 to 4), with the battery icon and its
+        /// blinking red bar. Must be called from the UI thread.
+        /// </summary>
+        public static void ShowLowBatteryNotification(int controller, bool playSound)
+        {
+            if (current != null && !current.IsDisposed)
+                current.Close();
+
+            current = new ConnectionPopup(controller, true, GuideLang.T("low_battery"), 1);
+            current.Show();
+
+            if (playSound)
+                PlaySound(false);
+        }
+
         /// <summary>Closes the notification if one is visible.</summary>
         public static void CloseCurrent()
         {
@@ -173,14 +217,15 @@ namespace Xbox360WirelessChatpad
                 current.batteryLevel = level;
         }
 
-        private ConnectionPopup(int controller, bool isConnected, string status, int battery)
+        private ConnectionPopup(int controller, bool isConnected, string status, int battery, int chatpad = 0)
         {
             controllerNumber = controller;
             connected = isConnected;
-            showsBattery = isConnected;
+            chatpadIcon = chatpad;
+            showsBattery = isConnected && chatpad == 0;
             batteryLevel = battery;
             guideButtonImage = LoadGuideButtonImage();
-            controllerLabel = GuideLang.T("controller") + " " + controllerNumber;
+            controllerLabel = chatpad != 0 ? "Chatpad" : GuideLang.T("controller") + " " + controllerNumber;
             statusLabel = status ?? (connected ? GuideLang.T("connected") : GuideLang.T("disconnected"));
 
             exitStart = EntrySeconds + HoldSeconds;
@@ -205,7 +250,7 @@ namespace Xbox360WirelessChatpad
             }
 
             // Room for the battery icon at the right end of the capsule
-            float batteryRoom = showsBattery ? PillHeight * 0.80f : 0f;
+            float batteryRoom = (showsBattery || chatpadIcon != 0) ? PillHeight * 0.80f : 0f;
             finalWidth = (int)Math.Ceiling(PillHeight + textWidth + PillHeight * 0.55f + batteryRoom);
             canvasWidth = (int)(finalWidth * 1.10) + 2 * Pad + 4;
             canvasHeight = PillHeight + 2 * Pad;
@@ -408,6 +453,10 @@ namespace Xbox360WirelessChatpad
                     using (SolidBrush labelBrush = new SolidBrush(Color.FromArgb(ClampByte(255 * textAlpha), 235, 235, 235)))
                     using (SolidBrush statusBrush = new SolidBrush(isPcModeNotification
                         ? Color.FromArgb(ClampByte(255 * textAlpha), PcModeTextColor)
+                        : chatpadIcon == 1
+                        ? Color.FromArgb(ClampByte(255 * textAlpha), ChatpadOnTextColor)
+                        : chatpadIcon == 2
+                        ? Color.FromArgb(ClampByte(255 * textAlpha), ChatpadOffTextColor)
                         : connected
                         ? Color.FromArgb(ClampByte(255 * textAlpha), 125, 205, 55)
                         : Color.FromArgb(ClampByte(255 * textAlpha), 190, 190, 190)))
@@ -421,6 +470,7 @@ namespace Xbox360WirelessChatpad
                     }
 
                     DrawBattery(g, left, top, pillH, textAlpha);
+                    DrawChatpadSlot(g, left, top, pillH, textAlpha);
                     g.ResetClip();
                 }
             }
@@ -447,7 +497,7 @@ namespace Xbox360WirelessChatpad
         // Battery indicator: a small battery with four segments
         // ------------------------------------------------------------------
         private static readonly Color BatteryOutline = Color.FromArgb(205, 205, 205);
-        private static readonly Color BatteryLowColor = Color.FromArgb(240, 170, 40);
+        private static readonly Color BatteryLowColor = Color.FromArgb(222, 70, 55); // last bar, blinks
         private static readonly Color BatteryEmptyColor = Color.FromArgb(222, 70, 55);
 
         private void DrawBattery(Graphics g, float left, float top, float pillH, double alpha)
@@ -486,9 +536,41 @@ namespace Xbox360WirelessChatpad
                 float segmentW = (bodyW - 2f * pad - 3f * gap) / 4f;
                 float segmentH = bodyH - 2f * pad;
                 int litSegments = level == 3 ? 4 : level;
+                if (level == 1 && !BatteryBlink.IsOn)
+                    litSegments = 0; // low battery: the red bar blinks
 
                 for (int i = 0; i < litSegments; i++)
                     g.FillRectangle(fill, bodyX + pad + i * (segmentW + gap), bodyY + pad, segmentW, segmentH);
+            }
+        }
+
+        // Chatpad icon at the right end of the capsule (chatpad notifications): same place and width
+        // as the battery. When the chatpad is disconnected it is dimmed and crossed out in red.
+        private void DrawChatpadSlot(Graphics g, float left, float top, float pillH, double alpha)
+        {
+            if (chatpadIcon == 0 || alpha <= 0.01)
+                return;
+
+            float w = 0.57f * pillH;                       // battery body plus its tip
+            float h = w * GuideRenderer.ChatpadIconAspect;
+            float right = left + finalWidth - 0.38f * pillH;
+            float x = right - w;
+            float y = top + (pillH - h) / 2f;
+            int a = ClampByte(255 * alpha);
+
+            if (chatpadIcon == 1)
+            {
+                GuideRenderer.DrawChatpadShape(g, x, y, w, Color.FromArgb(a, BatteryOutline), 1.6f);
+            }
+            else
+            {
+                GuideRenderer.DrawChatpadShape(g, x, y, w, Color.FromArgb(ClampByte(a * 0.55), BatteryOutline), 1.6f);
+                using (Pen slash = new Pen(Color.FromArgb(a, BatteryEmptyColor), 2.2f))
+                {
+                    slash.StartCap = LineCap.Round;
+                    slash.EndCap = LineCap.Round;
+                    g.DrawLine(slash, x + w * 0.10f, y + h * 1.12f, x + w * 0.90f, y - h * 0.12f);
+                }
             }
         }
 

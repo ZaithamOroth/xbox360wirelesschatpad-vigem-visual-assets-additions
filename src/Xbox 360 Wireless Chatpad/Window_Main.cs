@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -11,6 +12,7 @@ namespace Xbox360WirelessChatpad
     delegate void mouseModeLabelCallback(int ctrl, bool modeStatus);
     delegate void modeChangeCallback(int ctrl, bool pcMode);
     delegate void batteryCallback(int ctrl, int level, byte raw);
+    delegate void chatpadCallback(int ctrl, bool present, bool notify);
     delegate void logCallback(string message);
 
     public partial class Window_Main : Form
@@ -18,6 +20,99 @@ namespace Xbox360WirelessChatpad
         private GuideMenuForm guideMenu;
         private int guideMenuController = 0;
         private volatile bool guideMenuOpenFlag = false;
+
+        // ---- Notifications for the chatpad and the low battery ----
+        // They are queued and shown one at a time, after the notification that is on screen (a
+        // connection notification, for example), so that they do not cut each other off.
+        private readonly bool[] controllerChatpadState = new bool[5];
+        private readonly bool[] lowBatteryShown = new bool[5];
+        private readonly int[] lowBatteryTick = new int[5];
+        private readonly Queue<Action> notificationQueue = new Queue<Action>();
+        private readonly System.Windows.Forms.Timer notificationQueueTimer = new System.Windows.Forms.Timer();
+        private const int LOW_BATTERY_REMINDER_MS = 30 * 60 * 1000;   // reminds again after 30 minutes
+
+        private void QueueNotification(Action show)
+        {
+            notificationQueue.Enqueue(show);
+            if (!notificationQueueTimer.Enabled)
+                notificationQueueTimer.Start();
+        }
+
+        private void ProcessNotificationQueue()
+        {
+            if (ConnectionPopup.IsShowing)
+                return;   // wait until the notification on screen is gone
+
+            if (notificationQueue.Count == 0)
+            {
+                notificationQueueTimer.Stop();
+                return;
+            }
+
+            try
+            {
+                notificationQueue.Dequeue()();
+            }
+            catch (Exception)
+            {
+                // The notification is cosmetic: never let it break anything
+            }
+        }
+
+        // Called by a controller when its chatpad is detected or goes away
+        public void chatpadStateChanged(int ctrl, bool present, bool notify)
+        {
+            if (ctrl < 1 || ctrl > 4 || controllerChatpadState[ctrl] == present)
+                return;
+
+            controllerChatpadState[ctrl] = present;
+
+            if (notify)
+                logMessage("Controller " + ctrl + " chatpad " + (present ? "connected." : "disconnected."));
+
+            // The Guide menu and the tester show it at once
+            RefreshGuideMenu();
+
+            if (!notify || !Properties.Settings.Default.showNotifications)
+                return;
+
+            QueueNotification(delegate
+            {
+                // Only if the controller is still on and the chatpad is still in that state
+                if (controllerConnectedState[ctrl] && controllerChatpadState[ctrl] == present)
+                    ConnectionPopup.ShowChatpadNotification(ctrl, present,
+                        Properties.Settings.Default.notificationSound, controllerBattery[ctrl]);
+            });
+        }
+
+        // A Full reading means new batteries; a Low one is notified once (and again after 30 minutes)
+        private void CheckLowBattery(int ctrl, int level)
+        {
+            if (level == 3)
+            {
+                lowBatteryShown[ctrl] = false;
+                return;
+            }
+
+            if (level != 1 || !controllerConnectedState[ctrl])
+                return;
+
+            if (lowBatteryShown[ctrl] && unchecked(Environment.TickCount - lowBatteryTick[ctrl]) < LOW_BATTERY_REMINDER_MS)
+                return;
+
+            lowBatteryShown[ctrl] = true;
+            lowBatteryTick[ctrl] = Environment.TickCount;
+            logMessage("Controller " + ctrl + ": low battery.");
+
+            if (!Properties.Settings.Default.showNotifications)
+                return;
+
+            QueueNotification(delegate
+            {
+                if (controllerConnectedState[ctrl] && controllerBattery[ctrl] == 1)
+                    ConnectionPopup.ShowLowBatteryNotification(ctrl, Properties.Settings.Default.notificationSound);
+            });
+        }
 
         // The settings window options (mouse mode, triggers, deadzones, keyboard type) are saved to
         // disk shortly after the last change, not only when the program closes. A slider fires many
@@ -103,6 +198,10 @@ namespace Xbox360WirelessChatpad
             // Delayed save of the settings after a change (see QueueSettingsSave)
             settingsSaveTimer.Interval = 600;
             settingsSaveTimer.Tick += delegate { SaveSettingsNow(); };
+
+            // Notifications wait their turn: they are shown one at a time
+            notificationQueueTimer.Interval = 500;
+            notificationQueueTimer.Tick += delegate { ProcessNotificationQueue(); };
 
             // Add the options to the System Tray menu
             InitializeNotificationMenu();
@@ -213,6 +312,14 @@ namespace Xbox360WirelessChatpad
             GuideMenuForm created = guideMenu;
             created.ItemSelected += OnGuideMenuAction;
             created.AutoPowerOffChanged += ApplyAutoPowerOff;
+            // The header shows a small chatpad icon above the battery of the controllers that have one
+            created.ChatpadPresenceProvider = delegate
+            {
+                bool[] present = new bool[4];
+                for (int i = 0; i < 4 && i < xboxControllers.Length; i++)
+                    present[i] = xboxControllers[i] != null && xboxControllers[i].HasChatpad;
+                return present;
+            };
             // The tester reads the chatpad and the key legends of the controller that opened the menu
             int ctrlIndex = sourceController - 1;
             if (ctrlIndex >= 0 && ctrlIndex < xboxControllers.Length)
@@ -330,6 +437,7 @@ namespace Xbox360WirelessChatpad
 
             // If a notification of this controller is on screen, show the battery in it
             ConnectionPopup.UpdateBattery(ctrl, level);
+            CheckLowBattery(ctrl, level);
             RefreshGuideMenu();
         }
 
@@ -882,6 +990,7 @@ namespace Xbox360WirelessChatpad
         {
             ShowConnectionNotification(ctrl, false);
             controllerBattery[ctrl] = -1;
+            controllerChatpadState[ctrl] = false;
             RefreshGuideMenu();
 
             switch (ctrl)
