@@ -618,7 +618,39 @@ namespace Xbox360WirelessChatpad
                 DrawChatpad(g, cp, m.Legend, alpha);
             }
 
+            // Porcentaje de LT y RT a los lados de los gatillos del dibujo
+            if (tpl)
+            {
+                // Posición de los gatillos sobre la plantilla (mismas coordenadas que las capas del mando)
+                float k = CtrlW / CtrlPxW;
+                float ty = CtrlY + 22f * k;
+                DrawTriggerLabel(g, "LT", p.LT, CtrlX + 96f * k, ty, true, alpha);
+                DrawTriggerLabel(g, "RT", p.RT, CtrlX + 408f * k, ty, false, alpha);
+            }
+            else
+            {
+                DrawTriggerLabel(g, "LT", p.LT, 102f, 29f, true, alpha);
+                DrawTriggerLabel(g, "RT", p.RT, 498f, 29f, false, alpha);
+            }
+
             g.Restore(state);
+        }
+
+        // Texto "LT 45%" junto a un gatillo; onLeft = true lo coloca a la izquierda del gatillo
+        private static void DrawTriggerLabel(Graphics g, string name, byte value, float x, float cy, bool onLeft, float alpha)
+        {
+            int percent = (int)Math.Round(value / 255f * 100f);
+            using (Font f = new Font("Segoe UI", 15f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (SolidBrush t = new SolidBrush(A(percent > 0 ? PressGreen : Color.FromArgb(200, 206, 214), alpha)))
+            using (StringFormat c = new StringFormat())
+            {
+                c.Alignment = onLeft ? StringAlignment.Far : StringAlignment.Near;
+                c.LineAlignment = StringAlignment.Center;
+                c.FormatFlags = StringFormatFlags.NoWrap;
+                float w = 90f;
+                g.DrawString(name + " " + percent + "%", f, t,
+                    new RectangleF(onLeft ? x - w : x, cy - 12f, w, 24f), c);
+            }
         }
 
         // ---------------- Mando Xbox 360 ----------------

@@ -1835,7 +1835,22 @@ namespace Xbox360WirelessChatpad
                 else
                 {
                     keyboardKeysDown.Add(mk);
+
+                    // With Caps Lock on in the regular keyboard, Windows inverts the case of letters,
+                    // so the chatpad's own Shift/Caps state would come out reversed. For letters,
+                    // flip Shift for this one key press so the chatpad decides the case.
+                    bool osCaps = mk >= Keys.A && mk <= Keys.Z && Control.IsKeyLocked(Keys.CapsLock);
+                    if (osCaps)
+                    {
+                        if (flagUpperCase) Keyboard.KeyUp(Keys.LShiftKey);
+                        else Keyboard.KeyDown(Keys.LShiftKey);
+                    }
                     Keyboard.KeyDown(mk);
+                    if (osCaps)
+                    {
+                        if (flagUpperCase) Keyboard.KeyDown(Keys.LShiftKey);
+                        else Keyboard.KeyUp(Keys.LShiftKey);
+                    }
                 }
 
             }
