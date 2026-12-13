@@ -928,7 +928,12 @@ namespace Xbox360WirelessChatpad
                 // Battery status packet: the battery value is in byte 4
                 ReportBattery(e.Buffer[4]);
             }
-            else if (e.Buffer[0] == 0x00 && e.Buffer[2] == 0x00 && e.Buffer[3] == 0xF0)
+            else if (e.Buffer[0] == 0x00 && e.Buffer[2] == 0x00 &&
+                     (e.Buffer[3] == 0xF0 ||
+                      // The controller also sends full 29-byte frames with other values in byte 3
+                      // (e.g. 13, 1B, 60, 00). They carry real button and stick data, and ignoring
+                      // them made a button press or release get lost (stuck or unresponsive button).
+                      (e.Count >= 29 && e.Buffer[1] >= 0x01 && e.Buffer[1] <= 0x03)))
             {
                 // Packet sent when the controller connects: the initial battery value is in byte 17
                 if (e.Buffer[1] == 0x0F && e.Count >= 18)
@@ -942,6 +947,10 @@ namespace Xbox360WirelessChatpad
                             ProcessGamepadData(e.Buffer);
                             break;
                         case 0x02: // This is Chatpad data
+                            ProcessChatpadData(e.Buffer);
+                            break;
+                        case 0x03: // Gamepad and chatpad data in the same frame
+                            ProcessGamepadData(e.Buffer);
                             ProcessChatpadData(e.Buffer);
                             break;
                         default:  // Unknown Data, do nothing with it
