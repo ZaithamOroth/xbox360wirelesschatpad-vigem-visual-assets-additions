@@ -339,6 +339,16 @@ namespace Xbox360WirelessChatpad
         // Deadzone variables for the joysticks on the gamepad
         public int deadzoneL = 0;
         public int deadzoneR = 0;
+        // Deadzones of the analog triggers, in percent (0 to 50)
+        public int triggerDeadzoneL = 0;
+        public int triggerDeadzoneR = 0;
+
+        // Below the deadzone nothing is sent; the rest of the travel is rescaled to 0..255
+        private static int ApplyTriggerDeadzone(int value, int percent)
+        {
+            int limit = percent * 255 / 100;
+            return value <= limit ? 0 : (value - limit) * 255 / (255 - limit);
+        }
 
         // Global Mouse Mode Flag for use by data packet processing
         public bool mouseModeFlag = false;
@@ -1621,8 +1631,8 @@ namespace Xbox360WirelessChatpad
             short leftY = (short)(dataPacket[12] | (dataPacket[13] << 8));
             short rightX = (short)(dataPacket[14] | (dataPacket[15] << 8));
             short rightY = (short)(dataPacket[16] | (dataPacket[17] << 8));
-            int leftTrig = dataPacket[8];
-            int rightTrig = dataPacket[9];
+            int leftTrig = ApplyTriggerDeadzone(dataPacket[8], triggerDeadzoneL);
+            int rightTrig = ApplyTriggerDeadzone(dataPacket[9], triggerDeadzoneR);
 
             leftTriggerValue = leftTrig;
 

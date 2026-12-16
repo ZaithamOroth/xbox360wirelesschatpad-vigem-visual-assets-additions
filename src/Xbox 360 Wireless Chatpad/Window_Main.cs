@@ -210,6 +210,58 @@ namespace Xbox360WirelessChatpad
             startHidden = Properties.Settings.Default.startInBackground;
         }
 
+        // Tray menu items, kept so the Guide menu can flip them (and the tray stays in sync)
+        private ToolStripMenuItem trayBackgroundItem, trayNotifyItem, trayModeItem, traySoundItem;
+
+        // Scheduled system shutdown (set from the Guide menu); the countdown is done by Windows
+        private DateTime scheduledShutdownAt = DateTime.MinValue;
+
+        // Time of the scheduled shutdown (DateTime.MinValue = none)
+        private DateTime ScheduledShutdownTarget()
+        {
+            if (scheduledShutdownAt != DateTime.MinValue && scheduledShutdownAt <= DateTime.Now)
+                scheduledShutdownAt = DateTime.MinValue;
+            return scheduledShutdownAt;
+        }
+
+        // target = DateTime.MinValue cancels the scheduled shutdown. Shows a notification with the result.
+        private void SetScheduledShutdown(DateTime target)
+        {
+            try
+            {
+                RunShutdown("/a");   // cancels a previous schedule (fails harmlessly if there is none)
+                if (target != DateTime.MinValue)
+                {
+                    TimeSpan left = target - DateTime.Now;
+                    int seconds = Math.Max(1, (int)Math.Ceiling(left.TotalSeconds));
+                    RunShutdown("/s /t " + seconds);
+                    scheduledShutdownAt = target;
+                    string text = string.Format(GuideLang.T("shutdown_in"), GuideLang.FormatDuration(left));
+                    logMessage("System shutdown scheduled for " + target.ToString("yyyy-MM-dd HH:mm") + ".");
+                    ConnectionPopup.ShowShutdownNotification(text, true, Properties.Settings.Default.notificationSound);
+                }
+                else
+                {
+                    scheduledShutdownAt = DateTime.MinValue;
+                    logMessage("Scheduled system shutdown cancelled.");
+                    ConnectionPopup.ShowShutdownNotification(GuideLang.T("shutdown_off"), false, Properties.Settings.Default.notificationSound);
+                }
+            }
+            catch (Exception ex)
+            {
+                logMessage("Scheduled shutdown failed: " + ex.Message);
+            }
+        }
+
+        private static void RunShutdown(string args)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo("shutdown.exe", args);
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            using (Process p = Process.Start(psi))
+                if (p != null) p.WaitForExit(3000);
+        }
+
         private void InitializeNotificationMenu()
         {
             ToolStripMenuItem backgroundItem = new ToolStripMenuItem("Start in background");
@@ -271,6 +323,11 @@ namespace Xbox360WirelessChatpad
                 nextTestIsPcMode = !nextTestIsPcMode;
             };
 
+            trayBackgroundItem = backgroundItem;
+            trayNotifyItem = notifyItem;
+            trayModeItem = modeItem;
+            traySoundItem = soundItem;
+
             trayIconMenu.Items.Insert(0, backgroundItem);
             trayIconMenu.Items.Insert(1, notifyItem);
             trayIconMenu.Items.Insert(2, modeItem);
@@ -312,6 +369,8 @@ namespace Xbox360WirelessChatpad
             GuideMenuForm created = guideMenu;
             created.ItemSelected += OnGuideMenuAction;
             created.AutoPowerOffChanged += ApplyAutoPowerOff;
+            created.ScheduledShutdownProvider = ScheduledShutdownTarget;
+            created.ScheduledShutdownChanged += SetScheduledShutdown;
             // The header shows a small chatpad icon above the battery of the controllers that have one
             created.ChatpadPresenceProvider = delegate
             {
@@ -320,6 +379,9 @@ namespace Xbox360WirelessChatpad
                     present[i] = xboxControllers[i] != null && xboxControllers[i].HasChatpad;
                 return present;
             };
+            int padNumber = sourceController >= 1 && sourceController <= 4 ? sourceController : 1;
+            created.SettingsProvider = delegate { return ReadPadSettings(padNumber); };
+            created.SettingsChanged = delegate (PadSettings s) { WritePadSettings(padNumber, s); };
             // The tester reads the chatpad and the key legends of the controller that opened the menu
             int ctrlIndex = sourceController - 1;
             if (ctrlIndex >= 0 && ctrlIndex < xboxControllers.Length)
@@ -408,6 +470,19 @@ namespace Xbox360WirelessChatpad
                         WindowState = FormWindowState.Normal;
                         Activate();
                         BringToFront();
+                        return;
+                    // Options of the tray menu: flip them without closing the Guide menu
+                    case GuideAction.StartInBackground:
+                        if (trayBackgroundItem != null) trayBackgroundItem.Checked = !trayBackgroundItem.Checked;
+                        return;
+                    case GuideAction.ConnNotifications:
+                        if (trayNotifyItem != null) trayNotifyItem.Checked = !trayNotifyItem.Checked;
+                        return;
+                    case GuideAction.ModeNotifications:
+                        if (trayModeItem != null) trayModeItem.Checked = !trayModeItem.Checked;
+                        return;
+                    case GuideAction.NotifSound:
+                        if (traySoundItem != null) traySoundItem.Checked = !traySoundItem.Checked;
                         return;
                     default:
                         return;
@@ -558,6 +633,7 @@ namespace Xbox360WirelessChatpad
 
             // Load Controller 1 Configuration
             // Keyboard Type
+            ApplyTriggerDeadzones(1);
             xboxControllers[0].configureChatpad(Properties.Settings.Default.ctrl1KeyboardType);
             switch (Properties.Settings.Default.ctrl1KeyboardType)
             {
@@ -597,6 +673,7 @@ namespace Xbox360WirelessChatpad
 
             // Load Controller 2 Configuration
             // Keyboard Type
+            ApplyTriggerDeadzones(2);
             xboxControllers[1].configureChatpad(Properties.Settings.Default.ctrl2KeyboardType);
             switch (Properties.Settings.Default.ctrl2KeyboardType)
             {
@@ -635,6 +712,7 @@ namespace Xbox360WirelessChatpad
 
             // Load Controller 3 Configuration
             // Keyboard Type
+            ApplyTriggerDeadzones(3);
             xboxControllers[2].configureChatpad(Properties.Settings.Default.ctrl3KeyboardType);
             switch (Properties.Settings.Default.ctrl3KeyboardType)
             {
@@ -673,6 +751,7 @@ namespace Xbox360WirelessChatpad
 
             // Load Controller 4 Configuration
             // Keyboard Type
+            ApplyTriggerDeadzones(4);
             xboxControllers[3].configureChatpad(Properties.Settings.Default.ctrl4KeyboardType);
             switch (Properties.Settings.Default.ctrl4KeyboardType)
             {

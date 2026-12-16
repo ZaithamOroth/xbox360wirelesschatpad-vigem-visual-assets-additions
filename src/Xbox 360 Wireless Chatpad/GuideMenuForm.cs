@@ -160,7 +160,7 @@ namespace Xbox360WirelessChatpad
 
             { "cat_controller", new[] { "Mando", "Controller" } },
             { "cat_system",     new[] { "Sistema", "System" } },
-            { "cat_config",     new[] { "Configuraciones", "Settings" } },
+            { "cat_config",     new[] { "Ajustes", "Settings" } },
 
             { "a_tester",       new[] { "Tester de mando", "Controller tester" } },
             { "a_rumble",       new[] { "Prueba de vibración", "Vibration test" } },
@@ -181,6 +181,23 @@ namespace Xbox360WirelessChatpad
             { "a_sleep",        new[] { "Suspender sistema", "Sleep" } },
             { "a_lock",         new[] { "Bloquear sistema", "Lock" } },
             { "a_language",     new[] { "Idioma", "Language" } },
+            { "a_background",   new[] { "Iniciar en segundo plano", "Start in background" } },
+            { "a_connnotif",    new[] { "Notificaciones de conexión", "Connection notifications" } },
+            { "a_modenotif",    new[] { "Notificaciones de modo PC / juego", "PC / Game mode notifications" } },
+            { "a_notifsound",   new[] { "Sonido de notificaciones", "Notification sound" } },
+            { "a_schedshutdown", new[] { "Apagado programado del sistema", "Scheduled system shutdown" } },
+            { "opt_on",         new[] { "Activado", "On" } },
+            { "opt_off",        new[] { "Desactivado", "Off" } },
+            { "hour_abbr",      new[] { "h", "h" } },
+            { "shutdown_title", new[] { "Apagado programado", "Scheduled shutdown" } },
+            { "shutdown_in",    new[] { "Se apagará en {0}", "Shutting down in {0}" } },
+            { "shutdown_off",   new[] { "Apagado cancelado", "Shutdown cancelled" } },
+            { "s_edit",         new[] { "Editar hora", "Edit time" } },
+            { "s_cancelsched",  new[] { "Cancelar programado", "Cancel schedule" } },
+            { "s_scheduled_at", new[] { "Programado a las {0}", "Scheduled for {0}" } },
+            { "s_remaining",    new[] { "Faltan {0}", "Remaining {0}" } },
+            { "s_tomorrow",     new[] { "mañana", "tomorrow" } },
+            { "s_hint",         new[] { "↑ ↓ Cambiar     ← → Campo     LB / RB  ±    A Aceptar     B Atrás", "↑ ↓ Change     ← → Field     LB / RB  ±    A Accept     B Back" } },
             { "a_padsettings",  new[] { "Configuraciones del mando", "Controller settings" } },
             { "lang_name",      new[] { "Español", "English" } },
 
@@ -207,6 +224,25 @@ namespace Xbox360WirelessChatpad
             { "chatpad_disconnected", new[] { "Desconectado", "Disconnected" } },
             { "low_battery",    new[] { "Batería baja", "Low battery" } }
         };
+
+        // "1 h 25 min", "45 min" (rounded up to the next minute)
+        public static string FormatDuration(TimeSpan span)
+        {
+            int m = (int)Math.Ceiling(span.TotalMinutes);
+            if (m < 1) m = 1;
+            int h = m / 60, r = m % 60;
+            string hr = T("hour_abbr"), mn = T("autooff_min");
+            if (h == 0) return r + " " + mn;
+            return r == 0 ? h + " " + hr : h + " " + hr + " " + r + " " + mn;
+        }
+
+        // "1:24:35"
+        public static string FormatCountdown(TimeSpan span)
+        {
+            int total = (int)Math.Ceiling(span.TotalSeconds);
+            if (total < 0) total = 0;
+            return (total / 3600) + ":" + ((total % 3600) / 60).ToString("00") + ":" + (total % 60).ToString("00");
+        }
 
         public static string Code
         {
@@ -252,7 +288,8 @@ namespace Xbox360WirelessChatpad
     {
         Tester, RumbleTest, PowerOffController, DisableController, OpenProgram,
         Shutdown, Restart, Sleep, Lock,
-        Language, AutoPowerOff, ControllerSettings
+        Language, AutoPowerOff, ControllerSettings,
+        StartInBackground, ConnNotifications, ModeNotifications, NotifSound, ScheduledShutdown
     }
 
     // Estado crudo del mando (bytes tal como llegan del receptor)
@@ -404,6 +441,60 @@ namespace Xbox360WirelessChatpad
                         g.DrawLine(p, 12f, 2.6f, 12f, 5f);
                         break;
 
+                    case GuideAction.StartInBackground:  // ventana con flecha hacia abajo (a la bandeja)
+                        RoundRect(g, p, 3f, 4.5f, 18f, 15f, 2.5f);
+                        g.DrawLine(p, 12f, 8.6f, 12f, 15.2f);
+                        g.DrawLines(p, new PointF[] { new PointF(8.8f, 12.4f), new PointF(12f, 15.6f), new PointF(15.2f, 12.4f) });
+                        break;
+
+                    case GuideAction.ConnNotifications:  // campana
+                        g.DrawArc(p, 6f, 4.5f, 12f, 12f, 180f, 180f);
+                        g.DrawLine(p, 6f, 10.5f, 6f, 16f);
+                        g.DrawLine(p, 18f, 10.5f, 18f, 16f);
+                        g.DrawLine(p, 4f, 17f, 20f, 17f);
+                        g.DrawArc(p, 10f, 17.8f, 4f, 3.2f, 0f, 180f);
+                        break;
+
+                    case GuideAction.ModeNotifications:  // monitor
+                        RoundRect(g, p, 3f, 4.5f, 18f, 12f, 2f);
+                        g.DrawLine(p, 12f, 16.5f, 12f, 19.5f);
+                        g.DrawLine(p, 8f, 19.5f, 16f, 19.5f);
+                        break;
+
+                    case GuideAction.NotifSound:         // altavoz
+                        g.DrawLines(p, new PointF[] { new PointF(4f, 9.5f), new PointF(8f, 9.5f), new PointF(12.5f, 5.5f), new PointF(12.5f, 18.5f), new PointF(8f, 14.5f), new PointF(4f, 14.5f), new PointF(4f, 9.5f) });
+                        g.DrawArc(p, 11f, 8f, 7f, 8f, -60f, 120f);
+                        g.DrawArc(p, 11f, 5f, 11f, 14f, -60f, 120f);
+                        break;
+
+                    case GuideAction.ScheduledShutdown:  // símbolo de apagado con un reloj dentro
+                    {
+                        using (Pen ring = new Pen(color, 2.1f))
+                        {
+                            ring.StartCap = LineCap.Flat;
+                            ring.EndCap = LineCap.Flat;
+                            g.DrawArc(ring, 3f, 3.6f, 18f, 18f, -76f, 332f);
+                        }
+                        using (Pen bar = new Pen(color, 1.9f))
+                        {
+                            bar.StartCap = LineCap.Round;
+                            bar.EndCap = LineCap.Round;
+                            g.DrawLine(bar, 12f, 3.4f, 12f, 5.8f);
+                        }
+                        // disco del reloj con las manecillas como hueco
+                        using (GraphicsPath disc = new GraphicsPath(FillMode.Alternate))
+                        {
+                            disc.AddEllipse(7.2f, 7.8f, 9.6f, 9.6f);
+                            disc.AddPolygon(new PointF[]
+                            {
+                                new PointF(11.35f, 9.9f), new PointF(12.65f, 9.9f), new PointF(12.65f, 11.95f),
+                                new PointF(14.5f, 11.95f), new PointF(14.5f, 13.25f), new PointF(11.35f, 13.25f)
+                            });
+                            g.FillPath(b, disc);
+                        }
+                        break;
+                    }
+
                     default:                             // ajustes del mando: deslizadores
                         g.DrawLine(p, 3f, 6f, 5.6f, 6f);
                         g.DrawLine(p, 10.4f, 6f, 21f, 6f);
@@ -517,6 +608,7 @@ namespace Xbox360WirelessChatpad
         public bool[] Chatpad = new bool[4];   // el mando tiene un chatpad (icono sobre la batería)
         public int[] Battery = new int[] { -1, -1, -1, -1 };
         public string TimeText = "";
+        public string ShutdownCountdown;   // cuenta regresiva del apagado programado (null = no programado)
         public float CatSlide;        // desplazamiento horizontal al cambiar de categoría (-1..1)
         public float CatAlpha = 1f;
         public float ViewMix;         // 0 = menú, 1 = tester
@@ -1284,6 +1376,15 @@ namespace Xbox360WirelessChatpad
             return Color.FromArgb((int)Lerp(a.R, b.R, t), (int)Lerp(a.G, b.G, t), (int)Lerp(a.B, b.B, t));
         }
 
+        public static RectangleF TesterPanel(Size client, float u)
+        {
+            float w = Math.Min(client.Width - 40, 1420 * u);
+            float h = Math.Min(client.Height - 130 * u, 680 * u);
+            return new RectangleF((client.Width - w) / 2f, client.Height / 2f - 6 * u - h / 2f, w, h);
+        }
+
+        public static float TesterSide(float panelW, float u) { return Math.Min(270 * u, panelW * 0.23f); }
+
         public static void Draw(Graphics g, Size client, GuideModel m, GuideAnim a, string title,
             string hintSelect, string hintBack, string hintCategory, string hintHoldB, string chatpadOn, string chatpadOff, string controllerOff)
         {
@@ -1295,10 +1396,11 @@ namespace Xbox360WirelessChatpad
             float rowH = (float)Math.Round(50 * u);
             float pad = (float)Math.Round(6 * u);
             float menuW = Math.Min(client.Width - 140 * u, 640 * u);
-            float menuH = rowH * 6 + pad * 2;
+            float menuH = rowH * 7 + pad * 2;
             float tabW = 34 * u, stripW = 30 * u;
-            float testW = Math.Min(client.Width - 40, 980 * u);
-            float testH = Math.Min(client.Height - 130 * u, 680 * u);
+            RectangleF testRect = TesterPanel(client, u);
+            float testW = testRect.Width;
+            float testH = testRect.Height;
             float titleH = 40 * u, hintsH = 36 * u;
 
             float mix = Clamp01(m.ViewMix);
@@ -1347,7 +1449,21 @@ namespace Xbox360WirelessChatpad
                 {
                     SizeF sz = g.MeasureString(m.TimeText, clockFont);
                     g.DrawString(m.TimeText, clockFont, white, right - sz.Width, y0 - sz.Height - 4 * u);
-                    DrawControllerCluster(g, right - sz.Width - 16 * u, y0 - 38 * u, u, ha, m.Connected, m.Battery, m.Chatpad);
+                    float clusterRight = right - sz.Width - 16 * u;
+                    DrawControllerCluster(g, clusterRight, y0 - 38 * u, u, ha, m.Connected, m.Battery, m.Chatpad);
+
+                    // Apagado programado: icono pequeño y cuenta regresiva a la izquierda de los mandos
+                    if (!string.IsNullOrEmpty(m.ShutdownCountdown))
+                    {
+                        float clusterLeft = clusterRight - 4 * 30 * u;
+                        float cyHead = y0 - 38 * u + 15 * u / 2f;
+                        SizeF cs = g.MeasureString(m.ShutdownCountdown, clockFont);
+                        float textX = clusterLeft - 14 * u - cs.Width;
+                        g.DrawString(m.ShutdownCountdown, clockFont, white, textX, cyHead - cs.Height / 2f);
+                        float iconSz = 20 * u;
+                        GuideIcons.Draw(g, GuideAction.ScheduledShutdown, textX - 6 * u - iconSz, cyHead - iconSz / 2f, iconSz,
+                            WithAlpha(Color.White, ha));
+                    }
                 }
             }
 
@@ -1464,7 +1580,8 @@ namespace Xbox360WirelessChatpad
                     g.FillEllipse(b, x0 + panelW - sz.Width - 18 * u - 14 * u, y0 + 14 * u + sz.Height / 2f - 4 * u, 8 * u, 8 * u);
                 }
 
-                RectangleF area = new RectangleF(x0 + 16 * u, y0 + 48 * u, panelW - 32 * u, panelH - 48 * u - 34 * u);
+                float side = TesterSide(panelW, u);
+                RectangleF area = new RectangleF(x0 + 16 * u + side, y0 + 48 * u, panelW - 32 * u - 2 * side, panelH - 48 * u - 52 * u);
                 TesterRenderer.Draw(g, area, m.Tester, testA);
 
                 // barra de progreso al mantener B
@@ -1730,7 +1847,7 @@ namespace Xbox360WirelessChatpad
     // ------------------------------------------------------------------
     //  Ventana del menú Guía
     // ------------------------------------------------------------------
-    internal sealed class GuideMenuForm : Form
+    internal sealed partial class GuideMenuForm : Form
     {
         // ---- Tiempos de la animación (ms), medidos del video de referencia ----
         private const int DIM_MS = 100;            // el fondo se oscurece casi de golpe
@@ -1752,8 +1869,8 @@ namespace Xbox360WirelessChatpad
         private static readonly GuideAction[][] Catalog = new GuideAction[][]
         {
             new GuideAction[] { GuideAction.Tester, GuideAction.RumbleTest, GuideAction.PowerOffController, GuideAction.DisableController, GuideAction.OpenProgram },
-            new GuideAction[] { GuideAction.Shutdown, GuideAction.Restart, GuideAction.Sleep, GuideAction.Lock },
-            new GuideAction[] { GuideAction.Language, GuideAction.AutoPowerOff, GuideAction.ControllerSettings }
+            new GuideAction[] { GuideAction.Shutdown, GuideAction.ScheduledShutdown, GuideAction.Restart, GuideAction.Sleep, GuideAction.Lock },
+            new GuideAction[] { GuideAction.Language, GuideAction.AutoPowerOff, GuideAction.StartInBackground, GuideAction.ConnNotifications, GuideAction.ModeNotifications, GuideAction.NotifSound, GuideAction.ControllerSettings }
         };
 
         private static string ActionKey(GuideAction a)
@@ -1771,6 +1888,11 @@ namespace Xbox360WirelessChatpad
                 case GuideAction.Lock: return "a_lock";
                 case GuideAction.Language: return "a_language";
                 case GuideAction.AutoPowerOff: return "a_autooff";
+                case GuideAction.StartInBackground: return "a_background";
+                case GuideAction.ConnNotifications: return "a_connnotif";
+                case GuideAction.ModeNotifications: return "a_modenotif";
+                case GuideAction.NotifSound: return "a_notifsound";
+                case GuideAction.ScheduledShutdown: return "a_schedshutdown";
                 default: return "a_padsettings";
             }
         }
@@ -1920,12 +2042,18 @@ namespace Xbox360WirelessChatpad
                 m.ItemTexts[i] = GuideLang.T(ActionKey(items[i]));
                 if (items[i] == GuideAction.Language) m.ItemValues[i] = GuideLang.T("lang_name");
                 if (items[i] == GuideAction.AutoPowerOff) m.ItemValues[i] = AutoOffText();
+                if (items[i] == GuideAction.StartInBackground) m.ItemValues[i] = OnOffText(GetBool("startInBackground"));
+                if (items[i] == GuideAction.ConnNotifications) m.ItemValues[i] = OnOffText(GetBool("showNotifications"));
+                if (items[i] == GuideAction.ModeNotifications) m.ItemValues[i] = OnOffText(GetBool("showModeNotifications"));
+                if (items[i] == GuideAction.NotifSound) m.ItemValues[i] = OnOffText(GetBool("notificationSound"));
+                if (items[i] == GuideAction.ScheduledShutdown) m.ItemValues[i] = ScheduledCountdownText();
             }
             m.Selected = selectedPerCategory[category];
             Array.Copy(connected, m.Connected, 4);
             Array.Copy(chatpadPresent, m.Chatpad, 4);
             Array.Copy(battery, m.Battery, 4);
             m.TimeText = DateTime.Now.ToShortTimeString();
+            m.ShutdownCountdown = ScheduledCountdownText();
             m.CatSlide = catSlide;
             m.CatAlpha = catAlpha;
             m.ViewMix = viewMix;
@@ -1997,6 +2125,7 @@ namespace Xbox360WirelessChatpad
                     {
                         try { chatpadCache = ChatpadProvider() ?? chatpadCache; } catch (Exception) { }
                     }
+                    TickTesterSettings();
                     if (testerBHeld && HoldProgress() >= 1f)
                         ExitTester();
                 }
@@ -2069,8 +2198,22 @@ namespace Xbox360WirelessChatpad
                     Invalidate();
                     break;
                 case GuideAction.AutoPowerOff:
-                    CycleAutoPowerOff();
+                    CycleAutoPowerOff(1);
                     break;
+                case GuideAction.ScheduledShutdown:
+                    OpenSchedule();
+                    break;
+                case GuideAction.StartInBackground:
+                case GuideAction.ConnNotifications:
+                case GuideAction.ModeNotifications:
+                case GuideAction.NotifSound:
+                {
+                    // The program window flips the option (it keeps the tray menu in sync)
+                    Action<GuideAction> toggle = ItemSelected;
+                    if (toggle != null) toggle(action);
+                    Invalidate();
+                    break;
+                }
                 default:
                     if (NeedsConfirm(action))
                     {
@@ -2099,12 +2242,17 @@ namespace Xbox360WirelessChatpad
             return m <= 0 ? GuideLang.T("autooff_off") : m + " " + GuideLang.T("autooff_min");
         }
 
-        // Off -> 2 -> 5 -> 10 -> 15 -> Off
-        private void CycleAutoPowerOff()
+        // step = +1 (A): Off -> 2 -> 5 -> 10 -> 15 -> Off;  step = -1 (X): previous option;  step = 0 (Y): Off
+        private void CycleAutoPowerOff(int step)
         {
             int current = CurrentAutoOff();
             int idx = Array.IndexOf(AutoOffOptions, current);
-            int next = AutoOffOptions[(idx + 1) % AutoOffOptions.Length];
+            if (idx < 0) idx = 0;
+            int next;
+            if (step > 0) next = AutoOffOptions[(idx + 1) % AutoOffOptions.Length];
+            else if (step < 0) next = AutoOffOptions[Math.Max(0, idx - 1)];
+            else next = 0;
+            if (next == current) return;
             try
             {
                 Properties.Settings.Default.autoPowerOffMinutes = next;
@@ -2117,6 +2265,327 @@ namespace Xbox360WirelessChatpad
             Action<int> handler = AutoPowerOffChanged;
             if (handler != null) handler(next);
             Invalidate();
+        }
+
+        // ---------- Opciones de la bandeja (activado / desactivado) ----------
+
+        private static bool GetBool(string name)
+        {
+            try
+            {
+                switch (name)
+                {
+                    case "startInBackground": return Properties.Settings.Default.startInBackground;
+                    case "showNotifications": return Properties.Settings.Default.showNotifications;
+                    case "showModeNotifications": return Properties.Settings.Default.showModeNotifications;
+                    case "notificationSound": return Properties.Settings.Default.notificationSound;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        private static string OnOffText(bool on)
+        {
+            return GuideLang.T(on ? "opt_on" : "opt_off");
+        }
+
+        // ---------- Apagado por inactividad: X retrocede, Y desactiva ----------
+
+        private void AdjustSelected(int step)
+        {
+            if (CurrentItems[selectedPerCategory[category]] != GuideAction.AutoPowerOff) return;
+            CycleAutoPowerOff(step);
+            GuideSounds.Play(GuideSounds.Change);
+        }
+
+        // ---------- Apagado programado del sistema (ventana emergente) ----------
+
+        public Func<DateTime> ScheduledShutdownProvider;        // hora del apagado programado (DateTime.MinValue = ninguno)
+        public event Action<DateTime> ScheduledShutdownChanged; // nueva hora de apagado (DateTime.MinValue = cancelar)
+
+        private bool schedActive;
+        private int schedStage;     // 0 = ya programado: editar o cancelar;  1 = elegir la hora
+        private int schedSel;       // etapa 0: 0 = editar hora, 1 = cancelar programado
+        private int schedFocus;     // etapa 1: 0 = hora, 1 = minutos, 2 = Cancelar, 3 = Confirmar
+        private int schedHour, schedMinute;
+
+        private DateTime ScheduledTarget()
+        {
+            Func<DateTime> f = ScheduledShutdownProvider;
+            DateTime t = f == null ? DateTime.MinValue : f();
+            return t > DateTime.Now ? t : DateTime.MinValue;
+        }
+
+        // Cuenta regresiva (h:mm:ss) o null si no hay apagado programado
+        private string ScheduledCountdownText()
+        {
+            DateTime t = ScheduledTarget();
+            return t == DateTime.MinValue ? null : GuideLang.FormatCountdown(t - DateTime.Now);
+        }
+
+        // Próxima vez que el reloj marque la hora elegida (si ya pasó hoy, mañana)
+        private DateTime SchedPickedTarget()
+        {
+            DateTime n = DateTime.Now;
+            DateTime t = new DateTime(n.Year, n.Month, n.Day, schedHour, schedMinute, 0);
+            if (t <= n) t = t.AddDays(1);
+            return t;
+        }
+
+        private void OpenSchedule()
+        {
+            DateTime t = ScheduledTarget();
+            schedActive = true;
+            schedSel = 0;
+            schedFocus = 0;
+            if (t != DateTime.MinValue)
+            {
+                schedStage = 0;
+                schedHour = t.Hour;
+                schedMinute = t.Minute;
+            }
+            else
+            {
+                // Propuesta: dentro de una hora, redondeada a 5 minutos
+                schedStage = 1;
+                DateTime d = DateTime.Now.AddHours(1);
+                int mm = ((d.Minute + 4) / 5) * 5;
+                if (mm >= 60) { d = d.AddHours(1); mm = 0; }
+                schedHour = d.Hour;
+                schedMinute = mm;
+            }
+            Invalidate();
+        }
+
+        private void SchedClose(bool playBack)
+        {
+            schedActive = false;
+            if (playBack) GuideSounds.Play(GuideSounds.Back);
+            Invalidate();
+        }
+
+        private void SchedBack()
+        {
+            if (schedStage == 1 && ScheduledTarget() != DateTime.MinValue)
+            {
+                schedStage = 0;
+                schedSel = 0;
+                GuideSounds.Play(GuideSounds.Back);
+                Invalidate();
+            }
+            else SchedClose(true);
+        }
+
+        // Arriba / abajo: cambia el valor del campo (arriba suma); en los botones vuelve a los minutos
+        private void SchedUpDown(int dir)
+        {
+            if (schedStage == 0) { schedSel = 1 - schedSel; }
+            else if (schedFocus == 0) schedHour = (schedHour + dir + 24) % 24;
+            else if (schedFocus == 1) schedMinute = (schedMinute + dir + 60) % 60;
+            else schedFocus = 1;
+            GuideSounds.Play(GuideSounds.Change);
+            Invalidate();
+        }
+
+        // Izquierda / derecha: cambia de campo o de botón
+        private void SchedLeftRight(int dir)
+        {
+            if (schedStage == 0) schedSel = 1 - schedSel;
+            else schedFocus = (schedFocus + dir + 4) % 4;
+            GuideSounds.Play(GuideSounds.Change);
+            Invalidate();
+        }
+
+        // LB / RB: salto grande (3 horas o 5 minutos)
+        private void SchedBigStep(int dir)
+        {
+            if (schedStage != 1) return;
+            if (schedFocus == 0) schedHour = (schedHour + 3 * dir + 24) % 24;
+            else if (schedFocus == 1) schedMinute = (schedMinute + 5 * dir + 60) % 60;
+            else return;
+            GuideSounds.Play(GuideSounds.Change);
+            Invalidate();
+        }
+
+        private void SchedAccept()
+        {
+            Action<DateTime> handler = ScheduledShutdownChanged;
+            if (schedStage == 0)
+            {
+                if (schedSel == 0)
+                {
+                    schedStage = 1;
+                    schedFocus = 0;
+                    GuideSounds.Play(GuideSounds.Select);
+                    Invalidate();
+                }
+                else
+                {
+                    schedActive = false;
+                    GuideSounds.Play(GuideSounds.Select);
+                    Invalidate();
+                    if (handler != null) handler(DateTime.MinValue);
+                }
+                return;
+            }
+
+            if (schedFocus == 0) { schedFocus = 1; GuideSounds.Play(GuideSounds.Change); Invalidate(); }
+            else if (schedFocus == 1) { schedFocus = 3; GuideSounds.Play(GuideSounds.Change); Invalidate(); }
+            else if (schedFocus == 2) SchedClose(true);
+            else
+            {
+                DateTime target = SchedPickedTarget();
+                schedActive = false;
+                GuideSounds.Play(GuideSounds.Select);
+                Invalidate();
+                if (handler != null) handler(target);
+            }
+        }
+
+        private void DrawDialogButton(Graphics g, StringFormat center, float bx, float by, float bw, float bh, float u, string text, bool sel, bool cancel)
+        {
+            Color color = cancel ? Color.FromArgb(210, 52, 62) : Color.FromArgb(52, 150, 56);
+            using (GraphicsPath bp = TesterRenderer.RoundRect(bx, by, bw, bh, 6 * u))
+            using (SolidBrush fb = new SolidBrush(sel ? color : Color.FromArgb(110, color)))
+            {
+                g.FillPath(fb, bp);
+                if (sel)
+                    using (Pen ring = new Pen(Color.White, 3 * u))
+                    using (Pen outer = new Pen(color, 6 * u))
+                    {
+                        g.DrawPath(outer, bp);
+                        g.DrawPath(ring, bp);
+                    }
+            }
+            using (Font bf = new Font("Segoe UI Semibold", 20 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (SolidBrush tb = new SolidBrush(Color.White))
+                g.DrawString(text, bf, tb, new RectangleF(bx, by, bw, bh), center);
+        }
+
+        private void DrawSchedule(Graphics g)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            float u = Math.Max(0.8f, Math.Min(1.6f, ClientSize.Height / 1080f));
+
+            using (SolidBrush dim = new SolidBrush(Color.FromArgb(170, 0, 0, 0)))
+                g.FillRectangle(dim, 0, 0, ClientSize.Width, ClientSize.Height);
+
+            float w = Math.Min(ClientSize.Width - 80 * u, 620 * u);
+            float h = (schedStage == 0 ? 280 : 372) * u;
+            float x = (ClientSize.Width - w) / 2f;
+            float y = (ClientSize.Height - h) / 2f - 10 * u;
+
+            using (GraphicsPath path = TesterRenderer.RoundRect(x, y, w, h, 10 * u))
+            using (LinearGradientBrush bg = new LinearGradientBrush(new RectangleF(x, y, w, h),
+                Color.FromArgb(250, 252, 255), Color.FromArgb(226, 234, 244), LinearGradientMode.Vertical))
+                g.FillPath(bg, path);
+
+            Color dark = Color.FromArgb(40, 50, 64);
+            Color soft = Color.FromArgb(90, 104, 122);
+            Color green = Color.FromArgb(52, 150, 56);
+
+            using (StringFormat center = new StringFormat())
+            {
+                center.Alignment = StringAlignment.Center;
+                center.LineAlignment = StringAlignment.Center;
+                center.Trimming = StringTrimming.EllipsisCharacter;
+
+                // Título con el icono
+                float iconSz = 34 * u;
+                using (Font tFont = new Font("Segoe UI Semibold", 26 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (SolidBrush tBrush = new SolidBrush(dark))
+                {
+                    string title = GuideLang.T("a_schedshutdown");
+                    SizeF ts = g.MeasureString(title, tFont);
+                    float total = iconSz + 10 * u + ts.Width;
+                    float tx = x + (w - Math.Min(total, w - 24 * u)) / 2f;
+                    GuideIcons.Draw(g, GuideAction.ScheduledShutdown, tx, y + 18 * u + (46 * u - iconSz) / 2f, iconSz, dark);
+                    g.DrawString(title, tFont, tBrush,
+                        new RectangleF(tx + iconSz + 10 * u, y + 18 * u, w - 24 * u - iconSz - 10 * u - (tx - x), 46 * u), center);
+                }
+
+                float gap = 20 * u;
+                float bw = (w - gap * 3) / 2f;
+                float bh = 50 * u;
+                float by = y + h - bh - 24 * u;
+
+                if (schedStage == 0)
+                {
+                    DateTime t = ScheduledTarget();
+                    if (t == DateTime.MinValue) { schedActive = false; return; }
+                    string at = string.Format(GuideLang.T("s_scheduled_at"), t.ToString("HH:mm")) +
+                        (t.Date > DateTime.Now.Date ? " (" + GuideLang.T("s_tomorrow") + ")" : "");
+                    using (Font f1 = new Font("Segoe UI", 24 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (SolidBrush b1 = new SolidBrush(dark))
+                        g.DrawString(at, f1, b1, new RectangleF(x + 16 * u, y + 80 * u, w - 32 * u, 40 * u), center);
+                    using (Font f2 = new Font("Segoe UI Semibold", 30 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (SolidBrush b2 = new SolidBrush(green))
+                        g.DrawString(string.Format(GuideLang.T("s_remaining"), GuideLang.FormatCountdown(t - DateTime.Now)),
+                            f2, b2, new RectangleF(x + 16 * u, y + 124 * u, w - 32 * u, 46 * u), center);
+                    DrawDialogButton(g, center, x + gap, by, bw, bh, u, GuideLang.T("s_edit"), schedSel == 0, false);
+                    DrawDialogButton(g, center, x + gap * 2 + bw, by, bw, bh, u, GuideLang.T("s_cancelsched"), schedSel == 1, true);
+                }
+                else
+                {
+                    // Hora : minutos
+                    float boxW = 116 * u, boxH = 96 * u, colonW = 36 * u;
+                    float tx0 = x + (w - (boxW * 2 + colonW)) / 2f;
+                    float ty0 = y + 96 * u;
+                    string[] vals = { schedHour.ToString("00"), schedMinute.ToString("00") };
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float bx = tx0 + i * (boxW + colonW);
+                        bool foc = schedFocus == i;
+                        RectangleF box = new RectangleF(bx, ty0, boxW, boxH);
+                        using (GraphicsPath bp = TesterRenderer.RoundRect(bx, ty0, boxW, boxH, 8 * u))
+                        using (SolidBrush fb = new SolidBrush(foc ? green : Color.FromArgb(206, 218, 232)))
+                            g.FillPath(fb, bp);
+                        using (Font nf = new Font("Segoe UI Semibold", 66 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                        using (SolidBrush nb = new SolidBrush(foc ? Color.White : dark))
+                            g.DrawString(vals[i], nf, nb, box, center);
+                        if (foc)
+                        {
+                            float cxm = bx + boxW / 2f, ah = 10 * u, aw = 16 * u;
+                            using (SolidBrush ab = new SolidBrush(green))
+                            {
+                                g.FillPolygon(ab, new PointF[] { new PointF(cxm - aw, ty0 - 8 * u), new PointF(cxm + aw, ty0 - 8 * u), new PointF(cxm, ty0 - 8 * u - ah) });
+                                g.FillPolygon(ab, new PointF[] { new PointF(cxm - aw, ty0 + boxH + 8 * u), new PointF(cxm + aw, ty0 + boxH + 8 * u), new PointF(cxm, ty0 + boxH + 8 * u + ah) });
+                            }
+                        }
+                    }
+                    using (Font cf = new Font("Segoe UI Semibold", 66 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (SolidBrush cb = new SolidBrush(dark))
+                        g.DrawString(":", cf, cb, new RectangleF(tx0 + boxW, ty0 - 4 * u, colonW, boxH), center);
+
+                    // Vista previa: cuánto falta para el apagado con la hora elegida
+                    DateTime target = SchedPickedTarget();
+                    string preview = string.Format(GuideLang.T("shutdown_in"), GuideLang.FormatDuration(target - DateTime.Now)) +
+                        (target.Date > DateTime.Now.Date ? " (" + GuideLang.T("s_tomorrow") + ")" : "");
+                    using (Font pf = new Font("Segoe UI", 20 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (SolidBrush pb = new SolidBrush(soft))
+                        g.DrawString(preview, pf, pb, new RectangleF(x + 16 * u, ty0 + boxH + 34 * u, w - 32 * u, 32 * u), center);
+
+                    DrawDialogButton(g, center, x + gap, by, bw, bh, u, GuideLang.T("c_cancel"), schedFocus == 2, true);
+                    DrawDialogButton(g, center, x + gap * 2 + bw, by, bw, bh, u, GuideLang.T("c_confirm"), schedFocus == 3, false);
+                }
+
+                using (Font hf = new Font("Segoe UI", 16 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (SolidBrush hb = new SolidBrush(Color.FromArgb(220, 255, 255, 255)))
+                    g.DrawString(GuideLang.T("s_hint"), hf, hb, new RectangleF(x, y + h + 12 * u, w, 26 * u), center);
+            }
+        }
+
+        // Mismo fondo y borde que el tester de mando
+        private static void DrawTesterPanel(Graphics g, float x, float y, float w, float h)
+        {
+            RectangleF r = new RectangleF(x, y, w, h);
+            using (LinearGradientBrush bg = new LinearGradientBrush(r,
+                Color.FromArgb(34, 40, 48), Color.FromArgb(20, 24, 30), LinearGradientMode.Vertical))
+                g.FillRectangle(bg, r);
+            using (Pen edge = new Pen(Color.FromArgb(120, 150, 160, 175), 1.5f))
+                g.DrawRectangle(edge, x, y, w, h);
         }
 
         // ---------- Prueba de vibración ----------
@@ -2212,10 +2681,7 @@ namespace Xbox360WirelessChatpad
             float x = (ClientSize.Width - w) / 2f;
             float y = (ClientSize.Height - h) / 2f;
 
-            using (GraphicsPath path = TesterRenderer.RoundRect(x, y, w, h, 10 * u))
-            using (LinearGradientBrush bg = new LinearGradientBrush(new RectangleF(x, y, w, h),
-                Color.FromArgb(250, 252, 255), Color.FromArgb(226, 234, 244), LinearGradientMode.Vertical))
-                g.FillPath(bg, path);
+            DrawTesterPanel(g, x, y, w, h);
 
             using (StringFormat left = new StringFormat())
             using (StringFormat center = new StringFormat())
@@ -2225,9 +2691,9 @@ namespace Xbox360WirelessChatpad
                 center.Alignment = StringAlignment.Center;
                 center.LineAlignment = StringAlignment.Center;
 
-                using (Font tf = new Font("Segoe UI Semibold", 26 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-                using (SolidBrush tb = new SolidBrush(Color.FromArgb(40, 50, 64)))
-                    g.DrawString(GuideLang.T("r_title"), tf, tb, new RectangleF(x + 24 * u, y + 16 * u, w - 48 * u, 48 * u), center);
+                using (Font tf = new Font("Segoe UI Semibold", 17 * u, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (SolidBrush tb = new SolidBrush(Color.White))
+                    g.DrawString(GuideLang.T("r_title"), tf, tb, new RectangleF(x + 18 * u, y + 10 * u, w - 36 * u, 32 * u), left);
 
                 float barX = x + 28 * u;
                 float barW = w - 56 * u;
@@ -2236,21 +2702,21 @@ namespace Xbox360WirelessChatpad
                 DrawMotorBar(g, u, left, barX, y + 164 * u, barW, barH, GuideLang.T("r_right"), rumbleOutR);
 
                 using (Font hf = new Font("Segoe UI", 16 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-                using (SolidBrush hb = new SolidBrush(Color.FromArgb(90, 104, 122)))
-                    g.DrawString(GuideLang.T("r_hint"), hf, hb, new RectangleF(x + 16 * u, y + h - 62 * u, w - 32 * u, 40 * u), center);
+                using (SolidBrush hb = new SolidBrush(Color.White))
+                    g.DrawString(GuideLang.T("r_hint"), hf, hb, new RectangleF(x, y + h + 9 * u, w, 26 * u), left);
             }
         }
 
         private void DrawMotorBar(Graphics g, float u, StringFormat fmt, float x, float y, float w, float h, string label, byte value)
         {
             using (Font lf = new Font("Segoe UI Semibold", 17 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (SolidBrush lb = new SolidBrush(Color.FromArgb(60, 72, 90)))
+            using (SolidBrush lb = new SolidBrush(Color.White))
                 g.DrawString(label, lf, lb, new RectangleF(x, y - 30 * u, w - 80 * u, 26 * u), fmt);
 
             string pct = ((int)Math.Round(value * 100.0 / 255.0)).ToString() + " %";
             using (StringFormat right = new StringFormat())
             using (Font pf = new Font("Segoe UI Semibold", 17 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (SolidBrush pb = new SolidBrush(Color.FromArgb(60, 72, 90)))
+            using (SolidBrush pb = new SolidBrush(Color.White))
             {
                 right.Alignment = StringAlignment.Far;
                 right.LineAlignment = StringAlignment.Center;
@@ -2258,14 +2724,14 @@ namespace Xbox360WirelessChatpad
             }
 
             using (GraphicsPath track = TesterRenderer.RoundRect(x, y, w, h, 6 * u))
-            using (SolidBrush tb = new SolidBrush(Color.FromArgb(206, 218, 232)))
+            using (SolidBrush tb = new SolidBrush(Color.FromArgb(70, 255, 255, 255)))
                 g.FillPath(tb, track);
 
             float fillW = w * (value / 255f);
             if (fillW >= 1f)
             {
                 using (GraphicsPath fillPath = TesterRenderer.RoundRect(x, y, Math.Max(fillW, 12 * u), h, 6 * u))
-                using (SolidBrush fb = new SolidBrush(Color.FromArgb(52, 150, 56)))
+                using (SolidBrush fb = new SolidBrush(Color.FromArgb(96, 210, 84)))
                     g.FillPath(fb, fillPath);
             }
         }
@@ -2350,10 +2816,7 @@ namespace Xbox360WirelessChatpad
             float x = (ClientSize.Width - w) / 2f;
             float y = (ClientSize.Height - h) / 2f;
 
-            using (GraphicsPath path = TesterRenderer.RoundRect(x, y, w, h, 10 * u))
-            using (LinearGradientBrush bg = new LinearGradientBrush(new RectangleF(x, y, w, h),
-                Color.FromArgb(250, 252, 255), Color.FromArgb(226, 234, 244), LinearGradientMode.Vertical))
-                g.FillPath(bg, path);
+            DrawTesterPanel(g, x, y, w, h);
 
             using (StringFormat center = new StringFormat())
             {
@@ -2363,13 +2826,13 @@ namespace Xbox360WirelessChatpad
 
                 float textTop = y + 20 * u;
                 using (Font qFont = new Font("Segoe UI Semibold", 26 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-                using (SolidBrush qBrush = new SolidBrush(Color.FromArgb(40, 50, 64)))
+                using (SolidBrush qBrush = new SolidBrush(Color.White))
                     g.DrawString(question, qFont, qBrush, new RectangleF(x + 16 * u, textTop, w - 32 * u, 50 * u), center);
 
                 if (note != null)
                 {
                     using (Font nFont = new Font("Segoe UI", 17 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-                    using (SolidBrush nBrush = new SolidBrush(Color.FromArgb(90, 104, 122)))
+                    using (SolidBrush nBrush = new SolidBrush(Color.FromArgb(170, 178, 190)))
                         g.DrawString(note, nFont, nBrush, new RectangleF(x + 16 * u, textTop + 50 * u, w - 32 * u, 30 * u), center);
                 }
 
@@ -2380,16 +2843,8 @@ namespace Xbox360WirelessChatpad
                 string[] labels = { GuideLang.T("c_cancel"), GuideLang.T("c_confirm") };
                 for (int i = 0; i < 2; i++)
                 {
-                    bool sel = confirmSel == i;
                     float bx = x + gap + i * (bw + gap);
-                    Color fill = sel ? Color.FromArgb(52, 150, 56) : Color.FromArgb(206, 218, 232);
-                    Color txt = sel ? Color.White : Color.FromArgb(78, 100, 128);
-                    using (GraphicsPath bp = TesterRenderer.RoundRect(bx, by, bw, bh, 6 * u))
-                    using (SolidBrush fb = new SolidBrush(fill))
-                        g.FillPath(fb, bp);
-                    using (Font bf = new Font("Segoe UI Semibold", 20 * u, FontStyle.Regular, GraphicsUnit.Pixel))
-                    using (SolidBrush tb = new SolidBrush(txt))
-                        g.DrawString(labels[i], bf, tb, new RectangleF(bx, by, bw, bh), center);
+                    DrawDialogButton(g, center, bx, by, bw, bh, u, labels[i], confirmSel == i, i == 0);
                 }
             }
         }
@@ -2398,6 +2853,7 @@ namespace Xbox360WirelessChatpad
         {
             testerActive = true;
             testerBHeld = false;
+            ResetTesterSettings();
             if (ChatpadProvider != null)
             {
                 try { chatpadCache = ChatpadProvider() ?? chatpadCache; } catch (Exception) { }
@@ -2424,10 +2880,7 @@ namespace Xbox360WirelessChatpad
 
             if (testerActive)
             {
-                // En el tester todos los botones se prueban; se sale manteniendo B 1 segundo
-                if (s.B && !p.B) { testerBHeld = true; testerBStartMs = animClock.ElapsedMilliseconds; }
-                else if (!s.B) testerBHeld = false;
-                Invalidate();
+                TesterPadInput(s, p);
                 return;
             }
 
@@ -2438,6 +2891,20 @@ namespace Xbox360WirelessChatpad
                 if (s.B && !p.B) ExitRumble();
                 else if (s.Guide && !p.Guide) BeginClose(true);
                 else if (s.A && !p.A) StartRumblePulse();
+                return;
+            }
+
+            if (schedActive)
+            {
+                if (s.B && !p.B) SchedBack();
+                else if (s.Guide && !p.Guide) BeginClose(true);
+                else if (s.Up && !p.Up) SchedUpDown(1);
+                else if (s.Down && !p.Down) SchedUpDown(-1);
+                else if (s.Left && !p.Left) SchedLeftRight(-1);
+                else if (s.Right && !p.Right) SchedLeftRight(1);
+                else if (s.RB && !p.RB) SchedBigStep(1);
+                else if (s.LB && !p.LB) SchedBigStep(-1);
+                else if (s.A && !p.A) SchedAccept();
                 return;
             }
 
@@ -2467,6 +2934,8 @@ namespace Xbox360WirelessChatpad
             else if ((s.Left && !p.Left) || (s.LB && !p.LB)) ChangeCategory(-1);
             else if ((s.Right && !p.Right) || (s.RB && !p.RB)) ChangeCategory(1);
             else if (s.A && !p.A) Activate();
+            else if (s.X && !p.X) AdjustSelected(-1);
+            else if (s.Y && !p.Y) AdjustSelected(0);
         }
 
         // Cierra el menú con animación. playSound = false cuando ya sonó otro efecto
@@ -2509,6 +2978,22 @@ namespace Xbox360WirelessChatpad
                 }
                 return;
             }
+            if (schedActive)
+            {
+                switch (e.KeyCode)
+                {
+                    case Keys.Up: SchedUpDown(1); e.Handled = true; break;
+                    case Keys.Down: SchedUpDown(-1); e.Handled = true; break;
+                    case Keys.Left: SchedLeftRight(-1); e.Handled = true; break;
+                    case Keys.Right: SchedLeftRight(1); e.Handled = true; break;
+                    case Keys.PageUp: SchedBigStep(1); e.Handled = true; break;
+                    case Keys.PageDown: SchedBigStep(-1); e.Handled = true; break;
+                    case Keys.Enter: SchedAccept(); e.Handled = true; break;
+                    case Keys.Escape:
+                    case Keys.Back: SchedBack(); e.Handled = true; break;
+                }
+                return;
+            }
             if (confirmActive)
             {
                 switch (e.KeyCode)
@@ -2530,6 +3015,8 @@ namespace Xbox360WirelessChatpad
                 case Keys.Left: ChangeCategory(-1); e.Handled = true; break;
                 case Keys.Right: ChangeCategory(1); e.Handled = true; break;
                 case Keys.Enter: Activate(); e.Handled = true; break;
+                case Keys.Delete: AdjustSelected(-1); e.Handled = true; break;
+                case Keys.End: AdjustSelected(0); e.Handled = true; break;
                 case Keys.Escape:
                 case Keys.Back:
                     GuideSounds.Play(GuideSounds.Back);
@@ -2543,10 +3030,14 @@ namespace Xbox360WirelessChatpad
             GuideRenderer.Draw(e.Graphics, ClientSize, BuildModel(), anim, "Xbox Guide",
                 GuideLang.T("h_select"), GuideLang.T("h_back"), GuideLang.T("h_category"),
                 GuideLang.T("h_holdb"), GuideLang.T("t_chatpad_on"), GuideLang.T("t_chatpad_off"), GuideLang.T("t_ctrl_off"));
+            if (testerActive && !closing)
+                DrawTesterSettings(e.Graphics);
             if (rumbleActive && !closing)
                 DrawRumble(e.Graphics);
             if (confirmActive && !closing)
                 DrawConfirm(e.Graphics);
+            if (schedActive && !closing)
+                DrawSchedule(e.Graphics);
         }
     }
 }

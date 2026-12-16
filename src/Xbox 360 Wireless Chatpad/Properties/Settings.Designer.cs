@@ -262,5 +262,69 @@ namespace Xbox360WirelessChatpad.Properties {
                 this["ctrl4MouseMode"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl1TriggerDeadzoneL {
+            get { return ((int)(this["ctrl1TriggerDeadzoneL"])); }
+            set { this["ctrl1TriggerDeadzoneL"] = value; }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl1TriggerDeadzoneR {
+            get { return ((int)(this["ctrl1TriggerDeadzoneR"])); }
+            set { this["ctrl1TriggerDeadzoneR"] = value; }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl2TriggerDeadzoneL {
+            get { return ((int)(this["ctrl2TriggerDeadzoneL"])); }
+            set { this["ctrl2TriggerDeadzoneL"] = value; }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl2TriggerDeadzoneR {
+            get { return ((int)(this["ctrl2TriggerDeadzoneR"])); }
+            set { this["ctrl2TriggerDeadzoneR"] = value; }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl3TriggerDeadzoneL {
+            get { return ((int)(this["ctrl3TriggerDeadzoneL"])); }
+            set { this["ctrl3TriggerDeadzoneL"] = value; }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl3TriggerDeadzoneR {
+            get { return ((int)(this["ctrl3TriggerDeadzoneR"])); }
+            set { this["ctrl3TriggerDeadzoneR"] = value; }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl4TriggerDeadzoneL {
+            get { return ((int)(this["ctrl4TriggerDeadzoneL"])); }
+            set { this["ctrl4TriggerDeadzoneL"] = value; }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int ctrl4TriggerDeadzoneR {
+            get { return ((int)(this["ctrl4TriggerDeadzoneR"])); }
+            set { this["ctrl4TriggerDeadzoneR"] = value; }
+        }
     }
 }

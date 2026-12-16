@@ -114,6 +114,9 @@
     <EmbeddedResource Include="Resources\connect.wav">
       <LogicalName>Xbox360WirelessChatpad.Resources.connect.wav</LogicalName>
     </EmbeddedResource>
+    <Compile Include="GuideTesterSettings.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Receiver.cs" />
     <Compile Include="Window_Main.cs">
       <SubType>Form</SubType>

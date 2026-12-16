@@ -102,7 +102,8 @@ namespace Xbox360WirelessChatpad
         private readonly string statusLabel;
         private bool isPcModeNotification;
         private readonly bool showsBattery;     // connection and mode notifications show the battery
-        private readonly int chatpadIcon;       // 0 = none, 1 = chatpad connected, 2 = chatpad disconnected
+        private readonly int chatpadIcon;       // 0 = none, 1 = chatpad connected, 2 = chatpad disconnected,
+                                                // 3 = shutdown scheduled, 4 = shutdown cancelled
         private int batteryLevel;               // -1 = unknown, 0 = empty, 1 = low, 2 = medium, 3 = full
         private readonly Font textFont;
         private readonly Font statusFont;
@@ -183,6 +184,23 @@ namespace Xbox360WirelessChatpad
         }
 
         /// <summary>
+        /// Shows that the scheduled system shutdown was set, edited (status = "Shutting down in ...")
+        /// or cancelled. The clock-and-power icon sits at the right end of the capsule.
+        /// Must be called from the UI thread.
+        /// </summary>
+        public static void ShowShutdownNotification(string status, bool scheduled, bool playSound)
+        {
+            if (current != null && !current.IsDisposed)
+                current.Close();
+
+            current = new ConnectionPopup(0, true, status, -1, scheduled ? 3 : 4);
+            current.Show();
+
+            if (playSound)
+                PlaySound(scheduled);
+        }
+
+        /// <summary>
         /// Shows the low battery warning of a controller (1 to 4), with the battery icon and its
         /// blinking red bar. Must be called from the UI thread.
         /// </summary>
@@ -225,7 +243,8 @@ namespace Xbox360WirelessChatpad
             showsBattery = isConnected && chatpad == 0;
             batteryLevel = battery;
             guideButtonImage = LoadGuideButtonImage();
-            controllerLabel = chatpad != 0 ? "Chatpad" : GuideLang.T("controller") + " " + controllerNumber;
+            controllerLabel = chatpad >= 3 ? GuideLang.T("shutdown_title")
+                : chatpad != 0 ? "Chatpad" : GuideLang.T("controller") + " " + controllerNumber;
             statusLabel = status ?? (connected ? GuideLang.T("connected") : GuideLang.T("disconnected"));
 
             exitStart = EntrySeconds + HoldSeconds;
@@ -453,9 +472,9 @@ namespace Xbox360WirelessChatpad
                     using (SolidBrush labelBrush = new SolidBrush(Color.FromArgb(ClampByte(255 * textAlpha), 235, 235, 235)))
                     using (SolidBrush statusBrush = new SolidBrush(isPcModeNotification
                         ? Color.FromArgb(ClampByte(255 * textAlpha), PcModeTextColor)
-                        : chatpadIcon == 1
+                        : (chatpadIcon == 1 || chatpadIcon == 3)
                         ? Color.FromArgb(ClampByte(255 * textAlpha), ChatpadOnTextColor)
-                        : chatpadIcon == 2
+                        : (chatpadIcon == 2 || chatpadIcon == 4)
                         ? Color.FromArgb(ClampByte(255 * textAlpha), ChatpadOffTextColor)
                         : connected
                         ? Color.FromArgb(ClampByte(255 * textAlpha), 125, 205, 55)
@@ -558,7 +577,23 @@ namespace Xbox360WirelessChatpad
             float y = top + (pillH - h) / 2f;
             int a = ClampByte(255 * alpha);
 
-            if (chatpadIcon == 1)
+            if (chatpadIcon >= 3)
+            {
+                // Clock-and-power icon; dimmed when the shutdown was cancelled
+                float sz = 0.62f * pillH;
+                GuideIcons.Draw(g, GuideAction.ScheduledShutdown, right - sz, top + (pillH - sz) / 2f, sz,
+                    Color.FromArgb(chatpadIcon == 3 ? a : ClampByte(a * 0.55), BatteryOutline));
+                if (chatpadIcon == 4)
+                {
+                    using (Pen slash = new Pen(Color.FromArgb(a, BatteryEmptyColor), 2.2f))
+                    {
+                        slash.StartCap = LineCap.Round;
+                        slash.EndCap = LineCap.Round;
+                        g.DrawLine(slash, right - sz * 0.92f, top + pillH / 2f + sz * 0.5f, right - sz * 0.08f, top + pillH / 2f - sz * 0.5f);
+                    }
+                }
+            }
+            else if (chatpadIcon == 1)
             {
                 GuideRenderer.DrawChatpadShape(g, x, y, w, Color.FromArgb(a, BatteryOutline), 1.6f);
             }
