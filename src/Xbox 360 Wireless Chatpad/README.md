@@ -206,7 +206,6 @@ The following commands are available in Mouse Mode.
 | Guide | Connect controller | Until connected |
 | Guide (hold) | Open the Guide menu | 1 second |
 | Back + Start | Toggle Mouse (PC) / Game Mode | 1.5 seconds |
-| LT + RT + Back | Power off controller | 3 seconds |
 
 **Mouse Mode indicators:**
 - Green flashing: Mouse Mode enabled.
@@ -290,7 +289,6 @@ The Green and Orange modifier keys provide additional functions on the numeric r
 | Orange + Shift | Toggle Caps Lock |
 | Green / Orange + Letter | Additional symbols and accented characters |
 | Orange + N | ñ (QWERTY layout) |
-| Orange + Green | Alt + Tab |
 | Messenger | Open Windows Start Menu |
 
 The Chatpad LEDs indicate the status of Green, Orange, Messenger and Caps Lock.

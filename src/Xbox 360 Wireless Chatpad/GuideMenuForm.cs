@@ -163,6 +163,13 @@ namespace Xbox360WirelessChatpad
             { "cat_config",     new[] { "Ajustes", "Settings" } },
 
             { "a_tester",       new[] { "Tester de mando", "Controller tester" } },
+            { "cat_commands",   new[] { "Comandos", "Commands" } },
+            { "a_cmdlist",      new[] { "Lista de comandos", "Command list" } },
+            { "a_desktop",      new[] { "Ir al escritorio", "Show desktop" } },
+            { "a_taskview",     new[] { "Panel de ventanas", "Task view" } },
+            { "a_taskmgr",      new[] { "Administrador de tareas", "Task Manager" } },
+            { "a_closeapp",     new[] { "Cerrar aplicación actual", "Close current application" } },
+            { "c_closeapp",     new[] { "¿Cerrar la aplicación actual?", "Close the current application?" } },
             { "a_rumble",       new[] { "Prueba de vibración", "Vibration test" } },
             { "a_autooff",      new[] { "Apagado por inactividad", "Inactivity power-off" } },
             { "autooff_off",    new[] { "Desactivado", "Off" } },
@@ -186,6 +193,8 @@ namespace Xbox360WirelessChatpad
             { "a_modenotif",    new[] { "Notificaciones de modo PC / juego", "PC / Game mode notifications" } },
             { "a_notifsound",   new[] { "Sonido de notificaciones", "Notification sound" } },
             { "a_schedshutdown", new[] { "Apagado programado del sistema", "Scheduled system shutdown" } },
+            { "a_darkmode",     new[] { "Modo oscuro", "Dark mode" } },
+            { "opt_dynamic",    new[] { "Dinámico", "Dynamic" } },
             { "opt_on",         new[] { "Activado", "On" } },
             { "opt_off",        new[] { "Desactivado", "Off" } },
             { "hour_abbr",      new[] { "h", "h" } },
@@ -198,7 +207,8 @@ namespace Xbox360WirelessChatpad
             { "s_remaining",    new[] { "Faltan {0}", "Remaining {0}" } },
             { "s_tomorrow",     new[] { "mañana", "tomorrow" } },
             { "s_hint",         new[] { "↑ ↓ Cambiar     ← → Campo     LB / RB  ±    A Aceptar     B Atrás", "↑ ↓ Change     ← → Field     LB / RB  ±    A Accept     B Back" } },
-            { "a_padsettings",  new[] { "Configuraciones del mando", "Controller settings" } },
+            { "a_padsettings",  new[] { "Panel de control", "Control panel" } },
+            { "a_moresettings", new[] { "+ Ajustes", "+ Settings" } },
             { "lang_name",      new[] { "Español", "English" } },
 
             { "h_select",       new[] { "Seleccionar", "Select" } },
@@ -286,10 +296,10 @@ namespace Xbox360WirelessChatpad
     // ------------------------------------------------------------------
     internal enum GuideAction
     {
-        Tester, RumbleTest, PowerOffController, DisableController, OpenProgram,
+        Tester, RumbleTest, CommandList, ShowDesktop, TaskView, TaskManager, CloseApp, PowerOffController, DisableController, OpenProgram,
         Shutdown, Restart, Sleep, Lock,
         Language, AutoPowerOff, ControllerSettings,
-        StartInBackground, ConnNotifications, ModeNotifications, NotifSound, ScheduledShutdown
+        StartInBackground, ConnNotifications, ModeNotifications, NotifSound, ScheduledShutdown, MoreSettings, DarkMode
     }
 
     // Estado crudo del mando (bytes tal como llegan del receptor)
@@ -367,6 +377,22 @@ namespace Xbox360WirelessChatpad
 
                 switch (action)
                 {
+                    case GuideAction.CommandList:
+                        for (int k = 0; k < 3; k++) { g.FillEllipse(b, 3f, 5f + k * 6f, 2.5f, 2.5f); g.DrawLine(p, 9f, 6.2f + k * 6f, 21f, 6.2f + k * 6f); }
+                        break;
+                    case GuideAction.ShowDesktop:
+                        RoundRect(g, p, 3f, 4f, 18f, 13f, 2f); g.DrawLine(p, 8f, 21f, 16f, 21f); g.DrawLine(p, 12f, 17f, 12f, 21f);
+                        break;
+                    case GuideAction.TaskView:
+                        RoundRect(g, p, 3f, 4f, 11f, 9f, 2f); RoundRect(g, p, 10f, 11f, 11f, 9f, 2f);
+                        break;
+                    case GuideAction.TaskManager:
+                        RoundRect(g, p, 3f, 4f, 18f, 16f, 2f); g.DrawLines(p, new[] { new PointF(5f, 13f), new PointF(9f, 13f), new PointF(11f, 8f), new PointF(14f, 16f), new PointF(16f, 12f), new PointF(19f, 12f) });
+                        break;
+                    case GuideAction.CloseApp:
+                        RoundRect(g, p, 3f, 4f, 18f, 16f, 2f); g.DrawLine(p, 9f, 9f, 15f, 15f); g.DrawLine(p, 15f, 9f, 9f, 15f);
+                        break;
+
                     case GuideAction.Tester:             // mando
                         RoundRect(g, p, 2.5f, 7f, 19f, 11f, 5.5f);
                         g.DrawLine(p, 7f, 10.4f, 7f, 14.6f);
@@ -459,6 +485,11 @@ namespace Xbox360WirelessChatpad
                         RoundRect(g, p, 3f, 4.5f, 18f, 12f, 2f);
                         g.DrawLine(p, 12f, 16.5f, 12f, 19.5f);
                         g.DrawLine(p, 8f, 19.5f, 16f, 19.5f);
+                        break;
+
+                    case GuideAction.DarkMode:           // círculo mitad lleno
+                        g.DrawEllipse(p, 4f, 4f, 16f, 16f);
+                        g.FillPie(b, 4f, 4f, 16f, 16f, 90f, 180f);
                         break;
 
                     case GuideAction.NotifSound:         // altavoz
@@ -596,6 +627,51 @@ namespace Xbox360WirelessChatpad
         }
     }
 
+    // Modo oscuro del menú: 0 = desactivado, 1 = activado, 2 = dinámico (oscuro cuando hay una
+    // aplicación a pantalla completa al abrir el menú). Se guarda en el registro del usuario.
+    internal static class GuideTheme
+    {
+        private const string KEY = @"Software\Xbox360WirelessChatpad";
+        private static int? mode;
+
+        public static int Mode
+        {
+            get
+            {
+                if (mode == null)
+                {
+                    int value = 0;
+                    try
+                    {
+                        using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(KEY))
+                        {
+                            object v = k == null ? null : k.GetValue("guideDarkMode");
+                            if (v != null) value = Convert.ToInt32(v);
+                        }
+                    }
+                    catch (Exception) { }
+                    mode = value >= 0 && value <= 2 ? value : 0;
+                }
+                return mode.Value;
+            }
+            set
+            {
+                mode = value;
+                try
+                {
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(KEY))
+                        k.SetValue("guideDarkMode", value, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                catch (Exception) { }
+            }
+        }
+
+        public static bool ShouldBeDark()
+        {
+            return Mode == 1 || (Mode == 2 && WindowsCommands.FullscreenAtOpen);
+        }
+    }
+
     internal sealed class GuideModel
     {
         public string[] CategoryNames;
@@ -611,6 +687,8 @@ namespace Xbox360WirelessChatpad
         public string ShutdownCountdown;   // cuenta regresiva del apagado programado (null = no programado)
         public float CatSlide;        // desplazamiento horizontal al cambiar de categoría (-1..1)
         public float CatAlpha = 1f;
+        public bool CommandsView;
+        public float DarkMix;         // 0 = tema claro, 1 = tema oscuro (cambia de forma gradual)
         public float ViewMix;         // 0 = menú, 1 = tester
         public string TesterTitle = "";
         public TesterModel Tester = new TesterModel();
@@ -1371,6 +1449,11 @@ namespace Xbox360WirelessChatpad
             return Color.FromArgb((int)(c.A * Clamp01(factor)), c.R, c.G, c.B);
         }
 
+        private static Color MixArgb(Color a, Color b, float t)
+        {
+            return Color.FromArgb((int)Lerp(a.A, b.A, t), (int)Lerp(a.R, b.R, t), (int)Lerp(a.G, b.G, t), (int)Lerp(a.B, b.B, t));
+        }
+
         private static Color LerpColor(Color a, Color b, float t)
         {
             return Color.FromArgb((int)Lerp(a.R, b.R, t), (int)Lerp(a.G, b.G, t), (int)Lerp(a.B, b.B, t));
@@ -1425,14 +1508,16 @@ namespace Xbox360WirelessChatpad
             float pw = panelW * (0.60f + 0.40f * gr);
             float ph = panelH * (0.25f + 0.75f * gr);
             RectangleF pr = new RectangleF(x0 + (panelW - pw) / 2f, y0 + (panelH - ph) / 2f, pw, ph);
+            float dk = m.DarkMix * m.DarkMix * (3f - 2f * m.DarkMix);   // 0 claro .. 1 oscuro, suavizado
+            float dark = Math.Max(mixE, dk);                             // el tester siempre es oscuro
             int panelAlpha = (int)(255 * (0.35f + 0.65f * gr));
-            Color top = LerpColor(Color.FromArgb(250, 252, 255), Color.FromArgb(34, 40, 48), mixE);
-            Color bottom = LerpColor(Color.FromArgb(226, 234, 244), Color.FromArgb(20, 24, 30), mixE);
+            Color top = LerpColor(Color.FromArgb(250, 252, 255), Color.FromArgb(34, 40, 48), dark);
+            Color bottom = LerpColor(Color.FromArgb(226, 234, 244), Color.FromArgb(20, 24, 30), dark);
             using (LinearGradientBrush bg = new LinearGradientBrush(pr,
                 Color.FromArgb(panelAlpha, top), Color.FromArgb(panelAlpha, bottom), LinearGradientMode.Vertical))
                 g.FillRectangle(bg, pr);
-            if (mixE > 0.01f)
-                using (Pen edge = new Pen(WithAlpha(Color.FromArgb(120, 150, 160, 175), mixE * Clamp01(a.Content)), 1.5f))
+            if (dark > 0.01f)
+                using (Pen edge = new Pen(WithAlpha(Color.FromArgb(120, 150, 160, 175), dark * Clamp01(a.Content)), 1.5f))
                     g.DrawRectangle(edge, pr.X, pr.Y, pr.Width, pr.Height);
 
             // --- Cabecera: "Xbox Guide", mandos P1..P4 y hora ---
@@ -1469,20 +1554,23 @@ namespace Xbox360WirelessChatpad
 
             float ca = Clamp01(a.Content);
             float menuA = ca * (1f - Clamp01(mix * 2f));
-            float testA = ca * Clamp01(mix * 2f - 1f);
+            float testA = m.CommandsView ? 0f : ca * Clamp01(mix * 2f - 1f);
 
             // --- Pestañas laterales (categoría anterior / siguiente) y franja con la categoría actual ---
             if (menuA > 0f && m.CategoryNames != null && m.CategoryNames.Length > 0)
             {
                 int n = m.CategoryNames.Length;
                 float tw = tabW * menuA;
-                DrawTab(g, new RectangleF(x0 - tw, y0, tw, panelH), m.CategoryNames[(m.Category + n - 1) % n], 270f, menuA, u);
-                DrawTab(g, new RectangleF(x0 + panelW, y0, tw, panelH), m.CategoryNames[(m.Category + 1) % n], 90f, menuA, u);
+                if (n > 1)
+                {
+                    DrawTab(g, new RectangleF(x0 - tw, y0, tw, panelH), m.CategoryNames[(m.Category + n - 1) % n], 270f, menuA, u);
+                    DrawTab(g, new RectangleF(x0 + panelW, y0, tw, panelH), m.CategoryNames[(m.Category + 1) % n], 90f, menuA, u);
+                }
 
                 RectangleF strip = new RectangleF(x0, y0, stripW, panelH);
-                using (SolidBrush sb = new SolidBrush(WithAlpha(Color.FromArgb(206, 218, 232), menuA)))
+                using (SolidBrush sb = new SolidBrush(WithAlpha(MixArgb(Color.FromArgb(255, 206, 218, 232), Color.FromArgb(46, 255, 255, 255), dk), menuA)))
                     g.FillRectangle(sb, strip);
-                DrawRotated(g, m.CategoryNames[m.Category], strip, 270f, WithAlpha(Color.FromArgb(78, 100, 128), menuA), 15 * u);
+                DrawRotated(g, m.CategoryNames[m.Category], strip, 270f, WithAlpha(MixArgb(Color.FromArgb(78, 100, 128), Color.White, dk), menuA), 15 * u);
             }
 
             // --- Filas de la categoría actual ---
@@ -1507,10 +1595,10 @@ namespace Xbox360WirelessChatpad
                     }
                     else
                     {
-                        using (Pen line = new Pen(WithAlpha(Color.FromArgb(190, 202, 218), ra)))
+                        using (Pen line = new Pen(WithAlpha(MixArgb(Color.FromArgb(255, 190, 202, 218), Color.FromArgb(96, 255, 255, 255), dk), ra)))
                             g.DrawLine(line, row.Left, row.Bottom - 1, row.Right, row.Bottom - 1);
                     }
-                    Color txtCol = sel ? Color.White : Color.FromArgb(62, 72, 86);
+                    Color txtCol = sel ? Color.White : MixArgb(Color.FromArgb(62, 72, 86), Color.White, dk);
                     using (Font font = new Font("Segoe UI", rowH * 0.36f, FontStyle.Regular, GraphicsUnit.Pixel))
                     using (SolidBrush text = new SolidBrush(WithAlpha(txtCol, ra)))
                     using (StringFormat mid = new StringFormat())
@@ -1865,13 +1953,17 @@ namespace Xbox360WirelessChatpad
         private const int TESTER_EXIT_HOLD_MS = 1000; // mantener B para salir del tester
 
         // ---- Catálogo: categorías y opciones ----
-        private static readonly string[] CategoryKeys = { "cat_controller", "cat_system", "cat_config" };
+        private static readonly string[] CategoryKeys = { "cat_controller", "cat_commands", "cat_system", "cat_config" };
         private static readonly GuideAction[][] Catalog = new GuideAction[][]
         {
-            new GuideAction[] { GuideAction.Tester, GuideAction.RumbleTest, GuideAction.PowerOffController, GuideAction.DisableController, GuideAction.OpenProgram },
+            new GuideAction[] { GuideAction.Tester, GuideAction.RumbleTest, GuideAction.CommandList, GuideAction.PowerOffController, GuideAction.DisableController },
+            new GuideAction[] { GuideAction.ShowDesktop, GuideAction.TaskView, GuideAction.TaskManager },
             new GuideAction[] { GuideAction.Shutdown, GuideAction.ScheduledShutdown, GuideAction.Restart, GuideAction.Sleep, GuideAction.Lock },
-            new GuideAction[] { GuideAction.Language, GuideAction.AutoPowerOff, GuideAction.StartInBackground, GuideAction.ConnNotifications, GuideAction.ModeNotifications, GuideAction.NotifSound, GuideAction.ControllerSettings }
+            new GuideAction[] { GuideAction.Language, GuideAction.DarkMode, GuideAction.AutoPowerOff, GuideAction.MoreSettings, GuideAction.ControllerSettings },
+            // Pantalla aparte a la que se entra con "+ Ajustes" (no es una categoría del carrusel)
+            new GuideAction[] { GuideAction.StartInBackground, GuideAction.ConnNotifications, GuideAction.ModeNotifications, GuideAction.NotifSound }
         };
+        private const int SETTINGS_PAGE = 4;
 
         private static string ActionKey(GuideAction a)
         {
@@ -1879,6 +1971,11 @@ namespace Xbox360WirelessChatpad
             {
                 case GuideAction.Tester: return "a_tester";
                 case GuideAction.RumbleTest: return "a_rumble";
+                case GuideAction.CommandList: return "a_cmdlist";
+                case GuideAction.ShowDesktop: return "a_desktop";
+                case GuideAction.TaskView: return "a_taskview";
+                case GuideAction.TaskManager: return "a_taskmgr";
+                case GuideAction.CloseApp: return "a_closeapp";
                 case GuideAction.PowerOffController: return "a_poweroff";
                 case GuideAction.DisableController: return "a_disable";
                 case GuideAction.OpenProgram: return "a_program";
@@ -1893,6 +1990,8 @@ namespace Xbox360WirelessChatpad
                 case GuideAction.ModeNotifications: return "a_modenotif";
                 case GuideAction.NotifSound: return "a_notifsound";
                 case GuideAction.ScheduledShutdown: return "a_schedshutdown";
+                case GuideAction.MoreSettings: return "a_moresettings";
+                case GuideAction.DarkMode: return "a_darkmode";
                 default: return "a_padsettings";
             }
         }
@@ -1902,7 +2001,10 @@ namespace Xbox360WirelessChatpad
         public Func<bool[]> ChatpadPresenceProvider;   // chatpad detectado en cada uno de los 4 mandos
         private readonly int[] battery = new int[4];
         private int category;
-        private readonly int[] selectedPerCategory = new int[3];
+        private readonly int[] selectedPerCategory = new int[5];
+        private bool themeDark = GuideTheme.ShouldBeDark();
+        private float themeMix = GuideTheme.ShouldBeDark() ? 1f : 0f;   // transición gradual entre temas
+        private const int THEME_MS = 600;
 
         private readonly Timer animTimer = new Timer();
         private readonly Timer clockTimer = new Timer();
@@ -2033,6 +2135,11 @@ namespace Xbox360WirelessChatpad
             m.CategoryNames = new string[CategoryKeys.Length];
             for (int i = 0; i < CategoryKeys.Length; i++) m.CategoryNames[i] = GuideLang.T(CategoryKeys[i]);
             m.Category = category;
+            if (settingsPage)   // pantalla aparte: sin pestañas, solo su título en la franja
+            {
+                m.CategoryNames = new string[] { GuideLang.T("a_moresettings") };
+                m.Category = 0;
+            }
             GuideAction[] items = CurrentItems;
             m.ItemTexts = new string[items.Length];
             m.ItemValues = new string[items.Length];
@@ -2042,6 +2149,7 @@ namespace Xbox360WirelessChatpad
                 m.ItemTexts[i] = GuideLang.T(ActionKey(items[i]));
                 if (items[i] == GuideAction.Language) m.ItemValues[i] = GuideLang.T("lang_name");
                 if (items[i] == GuideAction.AutoPowerOff) m.ItemValues[i] = AutoOffText();
+                if (items[i] == GuideAction.DarkMode) m.ItemValues[i] = GuideLang.T(GuideTheme.Mode == 1 ? "opt_on" : GuideTheme.Mode == 2 ? "opt_dynamic" : "opt_off");
                 if (items[i] == GuideAction.StartInBackground) m.ItemValues[i] = OnOffText(GetBool("startInBackground"));
                 if (items[i] == GuideAction.ConnNotifications) m.ItemValues[i] = OnOffText(GetBool("showNotifications"));
                 if (items[i] == GuideAction.ModeNotifications) m.ItemValues[i] = OnOffText(GetBool("showModeNotifications"));
@@ -2057,6 +2165,8 @@ namespace Xbox360WirelessChatpad
             m.CatSlide = catSlide;
             m.CatAlpha = catAlpha;
             m.ViewMix = viewMix;
+            m.CommandsView = commandsView;
+            m.DarkMix = themeMix;
             m.TesterTitle = GuideLang.T("t_title");
             m.Tester.Pad = lastPad;
             m.Tester.Chatpad = chatpadCache;
@@ -2092,6 +2202,14 @@ namespace Xbox360WirelessChatpad
             long dt = ms - lastTickMs;
             lastTickMs = ms;
 
+            float themeTarget = themeDark ? 1f : 0f;
+            if (themeMix != themeTarget)
+            {
+                float themeStep = dt / (float)THEME_MS;
+                themeMix = themeMix < themeTarget ? Math.Min(themeTarget, themeMix + themeStep) : Math.Max(themeTarget, themeMix - themeStep);
+                Invalidate();
+            }
+
             if (!closing)
             {
                 anim.Grow = EaseOut((ms - GROW_START_MS) / (float)GROW_MS);
@@ -2125,7 +2243,8 @@ namespace Xbox360WirelessChatpad
                     {
                         try { chatpadCache = ChatpadProvider() ?? chatpadCache; } catch (Exception) { }
                     }
-                    TickTesterSettings();
+                    if (commandsView) TickCommands(dt);
+                    else TickTesterSettings();
                     if (testerBHeld && HoldProgress() >= 1f)
                         ExitTester();
                 }
@@ -2159,8 +2278,41 @@ namespace Xbox360WirelessChatpad
 
         // ---------- Navegación ----------
 
+        // ---------- Pantalla "+ Ajustes" ----------
+
+        private bool settingsPage;
+        private int settingsReturnCategory;
+
+        private void SwitchPage(int newCategory, int direction)
+        {
+            category = newCategory;
+            catDirection = direction;
+            catAnimating = true;
+            catClock.Reset();
+            catClock.Start();
+            catSlide = direction;
+            catAlpha = 0f;
+            Invalidate();
+        }
+
+        private void EnterSettingsPage()
+        {
+            settingsPage = true;
+            settingsReturnCategory = category;
+            selectedPerCategory[SETTINGS_PAGE] = 0;
+            SwitchPage(SETTINGS_PAGE, 1);
+        }
+
+        private void ExitSettingsPage()
+        {
+            GuideSounds.Play(GuideSounds.Back);
+            settingsPage = false;
+            SwitchPage(settingsReturnCategory, -1);
+        }
+
         private void ChangeCategory(int direction)
         {
+            if (settingsPage) return;
             int n = CategoryKeys.Length;
             category = (category + direction + n) % n;
             catDirection = direction;
@@ -2193,12 +2345,24 @@ namespace Xbox360WirelessChatpad
                 case GuideAction.RumbleTest:
                     EnterRumble();
                     break;
+                case GuideAction.CommandList:
+                    EnterCommands();
+                    break;
+                case GuideAction.MoreSettings:
+                    EnterSettingsPage();
+                    break;
                 case GuideAction.Language:
                     GuideLang.Toggle();
                     Invalidate();
                     break;
                 case GuideAction.AutoPowerOff:
                     CycleAutoPowerOff(1);
+                    break;
+                case GuideAction.DarkMode:
+                    // Activado -> Desactivado -> Dinámico -> Activado
+                    GuideTheme.Mode = GuideTheme.Mode == 1 ? 0 : GuideTheme.Mode == 0 ? 2 : 1;
+                    themeDark = GuideTheme.ShouldBeDark();
+                    Invalidate();
                     break;
                 case GuideAction.ScheduledShutdown:
                     OpenSchedule();
@@ -2748,6 +2912,7 @@ namespace Xbox360WirelessChatpad
                 case GuideAction.Restart:
                 case GuideAction.Sleep:
                 case GuideAction.Lock:
+                case GuideAction.CloseApp:
                     return true;
                 default:
                     return false;
@@ -2764,6 +2929,7 @@ namespace Xbox360WirelessChatpad
                 case GuideAction.Restart: return "c_restart";
                 case GuideAction.Sleep: return "c_sleep";
                 case GuideAction.Lock: return "c_lock";
+                case GuideAction.CloseApp: return "c_closeapp";
                 default: return "c_confirm";
             }
         }
@@ -2851,6 +3017,7 @@ namespace Xbox360WirelessChatpad
 
         private void EnterTester()
         {
+            commandsView = false;
             testerActive = true;
             testerBHeld = false;
             ResetTesterSettings();
@@ -2880,7 +3047,10 @@ namespace Xbox360WirelessChatpad
 
             if (testerActive)
             {
-                TesterPadInput(s, p);
+                if (!commandsView) TesterPadInput(s, p);
+                else if (s.B && !p.B) ExitTester();
+                else if (s.LB && !p.LB) ScrollCommands(-cmdPage * 0.9f);
+                else if (s.RB && !p.RB) ScrollCommands(cmdPage * 0.9f);
                 return;
             }
 
@@ -2920,6 +3090,7 @@ namespace Xbox360WirelessChatpad
 
             if (s.B && !p.B)
             {
+                if (settingsPage) { ExitSettingsPage(); return; }
                 GuideSounds.Play(GuideSounds.Back);
                 BeginClose(true);
                 return;
@@ -2965,6 +3136,18 @@ namespace Xbox360WirelessChatpad
             if (testerActive)
             {
                 if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Back) { ExitTester(); e.Handled = true; }
+                else if (commandsView)
+                {
+                    switch (e.KeyCode)
+                    {
+                        case Keys.Up: ScrollCommands(-cmdPage * 0.1f); e.Handled = true; break;
+                        case Keys.Down: ScrollCommands(cmdPage * 0.1f); e.Handled = true; break;
+                        case Keys.PageUp: ScrollCommands(-cmdPage * 0.9f); e.Handled = true; break;
+                        case Keys.PageDown: ScrollCommands(cmdPage * 0.9f); e.Handled = true; break;
+                        case Keys.Home: SetCommandScroll(0f); e.Handled = true; break;
+                        case Keys.End: SetCommandScroll(cmdMaxScroll); e.Handled = true; break;
+                    }
+                }
                 return;
             }
             if (rumbleActive)
@@ -3019,6 +3202,7 @@ namespace Xbox360WirelessChatpad
                 case Keys.End: AdjustSelected(0); e.Handled = true; break;
                 case Keys.Escape:
                 case Keys.Back:
+                    if (settingsPage) { ExitSettingsPage(); e.Handled = true; break; }
                     GuideSounds.Play(GuideSounds.Back);
                     BeginClose(true); e.Handled = true; break;
             }
@@ -3030,7 +3214,9 @@ namespace Xbox360WirelessChatpad
             GuideRenderer.Draw(e.Graphics, ClientSize, BuildModel(), anim, "Xbox Guide",
                 GuideLang.T("h_select"), GuideLang.T("h_back"), GuideLang.T("h_category"),
                 GuideLang.T("h_holdb"), GuideLang.T("t_chatpad_on"), GuideLang.T("t_chatpad_off"), GuideLang.T("t_ctrl_off"));
-            if (testerActive && !closing)
+            if (commandsView && !closing)
+                DrawCommands(e.Graphics);
+            else if (testerActive && !closing)
                 DrawTesterSettings(e.Graphics);
             if (rumbleActive && !closing)
                 DrawRumble(e.Graphics);

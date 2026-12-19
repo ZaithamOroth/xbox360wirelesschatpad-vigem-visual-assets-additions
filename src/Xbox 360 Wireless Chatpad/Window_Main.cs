@@ -342,6 +342,32 @@ namespace Xbox360WirelessChatpad
             get { return guideMenuOpenFlag; }
         }
 
+        private IntPtr previousWindow;
+
+        // Cierra el menú y ejecuta el comando cuando Windows ya devolvió el foco
+        private void RunWindowsCommand(GuideAction action)
+        {
+            IntPtr target = previousWindow;
+            if (guideMenu != null && !guideMenu.IsDisposed) guideMenu.BeginClose(true);
+            guideMenuOpenFlag = false;
+            guideMenuController = 0;
+            System.Windows.Forms.Timer delay = new System.Windows.Forms.Timer();
+            delay.Interval = 450;
+            delay.Tick += delegate
+            {
+                delay.Dispose();
+                try
+                {
+                    if (action == GuideAction.ShowDesktop) WindowsCommands.Send(Keys.LWin, Keys.D);
+                    else if (action == GuideAction.TaskView) WindowsCommands.Send(Keys.LWin, Keys.Tab);
+                    else if (action == GuideAction.TaskManager) Process.Start("taskmgr.exe");
+                    else WindowsCommands.Close(target);
+                }
+                catch (Exception ex) { logMessage("Command failed: " + ex.Message); }
+            };
+            delay.Start();
+        }
+
         public void ToggleGuideMenu(int sourceController)
         {
             if (InvokeRequired)
@@ -364,6 +390,7 @@ namespace Xbox360WirelessChatpad
                 levels[i] = controllerBattery[i + 1];
             }
             guideMenuController = sourceController;
+            previousWindow = WindowsCommands.Foreground(); // antes de que el menú tome el foco
             guideMenu = new GuideMenuForm(sourceController, states, levels);
             guideMenuOpenFlag = true;
             GuideMenuForm created = guideMenu;
@@ -444,6 +471,12 @@ namespace Xbox360WirelessChatpad
             {
                 switch (action)
                 {
+                    case GuideAction.ShowDesktop:
+                    case GuideAction.TaskView:
+                    case GuideAction.TaskManager:
+                    case GuideAction.CloseApp:
+                        RunWindowsCommand(action);
+                        return;
                     case GuideAction.PowerOffController: // turn off the controller that opened the menu
                         if (guideMenuController >= 1 && guideMenuController <= 4)
                             xboxControllers[guideMenuController - 1].killController();

@@ -93,6 +93,12 @@
     <EmbeddedResource Include="Resources\chatpad-template.png">
       <LogicalName>Xbox360WirelessChatpad.Resources.chatpad-template.png</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Resources\gamebar.png">
+      <LogicalName>Xbox360WirelessChatpad.Resources.gamebar.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\xbox-guide-logo.png">
+      <LogicalName>Xbox360WirelessChatpad.Resources.xbox-guide-logo.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Resources\xbox360-guide.png">
       <LogicalName>Xbox360WirelessChatpad.Resources.xbox360-guide.png</LogicalName>
     </EmbeddedResource>
@@ -115,6 +121,11 @@
       <LogicalName>Xbox360WirelessChatpad.Resources.connect.wav</LogicalName>
     </EmbeddedResource>
     <Compile Include="GuideTesterSettings.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="WindowsCommands.cs" />
+    <Compile Include="ControllerShortcuts.cs" />
+    <Compile Include="GuideCommandsView.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Receiver.cs" />

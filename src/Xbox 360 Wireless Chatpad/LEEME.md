@@ -206,7 +206,6 @@ Los siguientes comandos están disponibles en Modo Mouse.
 | Guía | Conectar el control | Hasta que conecte |
 | Guía (mantener) | Abrir el menú Guía | 1 segundo |
 | Back + Start | Alternar Modo Mouse (PC) / Modo Juego | 1,5 segundos |
-| LT + RT + Back | Apagar el control | 3 segundos |
 
 **Indicadores del Modo Mouse:**
 - Parpadeo verde: Modo Mouse activado.

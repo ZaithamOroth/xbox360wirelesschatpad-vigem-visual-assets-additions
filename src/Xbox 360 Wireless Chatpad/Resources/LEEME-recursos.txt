@@ -5,6 +5,8 @@ archivo por otro con EXACTAMENTE el mismo nombre y reinicia el programa.
 Si un archivo falta o esta danado, el programa usa el que trae incrustado.
 
 guide-button.png        Imagen del boton Guia en la notificacion (PNG cuadrado, con transparencia)
+xbox-guide-logo.png    Icono del boton Guia en la lista de comandos (PNG blanco con transparencia)
+gamebar.png             Icono de Game Bar en la lista de comandos
 connect.wav             Sonido al conectar un mando
 disconnect.wav          Sonido al desconectar un mando
 mode.wav                Aviso de cambio Modo PC / Modo juego

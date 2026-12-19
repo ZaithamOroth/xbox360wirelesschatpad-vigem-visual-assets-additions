@@ -12,7 +12,7 @@ using LibUsbDotNet.Main;
 
 namespace Xbox360WirelessChatpad
 {
-    class Controller
+    partial class Controller
     {
 
         private int leftTriggerValue = 0;
@@ -167,7 +167,6 @@ namespace Xbox360WirelessChatpad
         private bool flagUpperCase = false;
 
         // Identifies if Alt-Tab cycling has begun
-        private bool altTabActive = false;
 
 
         // Used to determine if the data has changed since the last packet
@@ -314,6 +313,7 @@ namespace Xbox360WirelessChatpad
         private const int CHATPAD_TIMEOUT_MS = 6000;
         private bool chatpadSuppressed;
         private bool tGreen, tOrange, tShift, tCaps, tMessenger;
+        private bool messengerWinDown;   // la tecla Messenger mantiene pulsada la tecla Windows
         private byte tKey1, tKey2;
 
         // The wireless packet already uses the XInput bit layout for bytes 6 and 7
@@ -366,7 +366,6 @@ namespace Xbox360WirelessChatpad
 
         // Special Command booleans used to detect when special button
         // combinations are pressed
-        private bool cmdKillController = false;
         private bool cmdMouseModeToggle = false;
 
         // Identifies if the left or right mouse buttons are depressed
@@ -1017,11 +1016,7 @@ namespace Xbox360WirelessChatpad
                 RepeatStop(Keys.Space);
                 RepeatStop(Keys.Back);
                 Keyboard.KeyUp(Keys.LShiftKey);
-                if (altTabActive)
-                {
-                    altTabActive = false;
-                    Keyboard.KeyUp(Keys.LMenu);
-                }
+                if (messengerWinDown) { messengerWinDown = false; WindowsCommands.WinKey(false); }
                 chatpadMod["Green"] = false;
                 chatpadMod["Orange"] = false;
                 chatpadMod["Shift"] = false;
@@ -1286,39 +1281,12 @@ namespace Xbox360WirelessChatpad
                     else
                         Keyboard.KeyUp(Keys.LShiftKey);
 
-                    // Set the Start Menu (Ctrl + Esc) action based on the Messenger Modifier.
-                    if (chatpadMod["Messenger"])
+                    // Messenger = tecla Windows: mientras se mantiene, Windows la ve pulsada
+                    // (Win + E, Win + D, Win + R...). Un toque solo abre el menu Inicio.
+                    if (chatpadMod["Messenger"] != messengerWinDown)
                     {
-                        Keyboard.KeyDown(Keys.ControlKey);
-                        System.Threading.Thread.Sleep(50);   // short delay to make sure the combination registers
-                        Keyboard.KeyDown(Keys.Escape);
-                        Keyboard.KeyUp(Keys.Escape);
-                        Keyboard.KeyUp(Keys.ControlKey);
-                    }
-
-                    // Duplicates the Alt-Tab functionality with the Green and Orange
-                    // Modifiers. Orange is Alt, Green is Tab
-                    if (chatpadMod["Orange"])
-                    {
-                        if (chatpadMod["Green"])
-                        {
-                            if (altTabActive)
-                                Keyboard.KeyPress(Keys.Tab);
-                            else
-                            {
-                                altTabActive = true;
-                                Keyboard.KeyDown(Keys.LMenu);
-                                Keyboard.KeyPress(Keys.Tab);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        if (altTabActive)
-                        {
-                            altTabActive = false;
-                            Keyboard.KeyUp(Keys.LMenu);
-                        }
+                        messengerWinDown = chatpadMod["Messenger"];
+                        WindowsCommands.WinKey(messengerWinDown);
                     }
 
                     // Process the two different possible keys that could be held down
@@ -1429,6 +1397,9 @@ namespace Xbox360WirelessChatpad
                         StartGuidePulse();
                 }
             }
+
+            if (!menuWasOpen)
+                HandleGuideShortcuts(guide, b6, b7, p6, p7);
 
             if (menuWasOpen)
                 suppressGamepadUntilReleased = true;
@@ -1773,12 +1744,6 @@ namespace Xbox360WirelessChatpad
             else
                 cmdMouseModeToggle = false;
 
-            // Indicate to shutdown controller based on the command sequence:
-            // LTrig + RTrig + Back
-            if ((leftTrig >= 50) && (rightTrig >= 50) && ((dataPacket[6] & 0x20) > 0))
-                cmdKillController = true;
-            else
-                cmdKillController = false;
 
             // update the previous states
             lastBtn6 = b6;
@@ -2067,7 +2032,6 @@ namespace Xbox360WirelessChatpad
             // This function is executed periodically to process special button combinations when they
             // are held down for a specific amount of time.
             int mouseModeTick = 0;
-            int killControllerTick = 0;
 
             while (true)
             {
@@ -2081,17 +2045,6 @@ namespace Xbox360WirelessChatpad
                 // Toggle the mouse mode if the mouse mode counter hits 3 (1.5 seconds)
                 if (mouseModeTick == 3)
                     toggleMouseMode(!mouseModeFlag);
-
-                // Increment kill controller counter if key combination for killing the
-                // controller is detected, otherwise reset the counter.
-                if (cmdKillController)
-                    killControllerTick++;
-                else
-                    killControllerTick = 0;
-
-                // Kills the controller if the kill controller counter hits 6 (3 seconds)
-                if (killControllerTick == 6)
-                    sendData(controllerCommands["DisableController"]);
 
                 // Inactivity power-off: turns the controller off after N minutes without input
                 CheckAutoPowerOff();

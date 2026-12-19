@@ -140,6 +140,7 @@ namespace Xbox360WirelessChatpad
         {
             base.OnMouseDown(e);
             if (!testerActive || closing || e.Button != MouseButtons.Left) return;
+            if (commandsView) { CommandsMouseDown(e.Location); return; }
             foreach (KeyValuePair<RectangleF, int> h in hits)
             {
                 if (!h.Key.Contains(e.Location)) continue;
@@ -156,13 +157,16 @@ namespace Xbox360WirelessChatpad
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (dragRow >= 0) DragTo(e.X);
+            if (cmdDragging) CommandsDrag(e.Y);
+            else if (commandsView) CommandsHover(e.Location);
+            else if (dragRow >= 0) DragTo(e.X);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
             dragRow = -1;
+            cmdDragging = false;
         }
 
         private void DragTo(int mouseX)

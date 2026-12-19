@@ -752,7 +752,7 @@ namespace Xbox360WirelessChatpad
             DrawXboxMark(g, cx, cy, r, alpha);
         }
 
-        private static Bitmap LoadGuideButtonImage()
+        internal static Bitmap LoadGuideButtonImage()
         {
             // 1) Replacement placed in the build folder (beside the .exe), if any.
             string external = ExternalAssets.Find("xbox360-guide.png");
